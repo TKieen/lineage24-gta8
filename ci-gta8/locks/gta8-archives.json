@@ -1,4 +1,10 @@
 {
+  "external/XMP-Toolkit-SDK": {
+    "tree": "5b0ef4c7c2c0576725156976750e41fc0632db27"
+  },
+  "external/libjxl": {
+    "tree": "44e0655bb030fb795e59ab11ffa6555eaf9047de"
+  },
   "bootable/deprecated-ota": {
     "tree": "35528ca24d0cfec5a42ca906b466a8ef95c3eb2c"
   },
