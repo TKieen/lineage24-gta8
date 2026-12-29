@@ -1,20 +1,32 @@
-# LineageOS 24.0 for Galaxy Tab A8 LTE
+# LineageOS 24.0 for Samsung Galaxy Tab A8 LTE
 
-Personal, unofficial GitHub Actions build recipes for **SM-X205** (`gta8`). The initial target is an unmodified Android 17 build using the hardware configuration and prebuilt kernel from [ismail-demirbas](https://github.com/ismail-demirbas/android_device_samsung_gta8common/tree/b87364e65c59a5f846eac25dc24a091c87d73719).
+Unofficial personal build for **SM-X205** (`gta8`). Android 17, ARM64 with 32-bit application support. These are build instructions and CI experiments. There are no flashing or bootloader operations in the workflows. Do not use source archives, emulator images or intermediate artifacts as update packages.
 
-The runner check measures available resources and verifies the developer's [December 19, 2026 release](https://github.com/ismail-demirbas/android_device_samsung_gta8common/releases/tag/ota-linegeos24-20261219). A successful check does not constitute a source build or a device test.
+## Distributed OTA workflow
 
-No tablet backups, account credentials or signing keys belong here. This repository has no flashing steps. The SM-X200 Wi-Fi model is outside the target. Firmware compatibility needs independent device testing.
+[Split LineageOS 24 OTA for SM-X205](https://github.com/TKieen/lineage24-gta8/actions/workflows/gta8-split.yml) is the primary workflow. It runs only by manual dispatch from the main branch. It uses standard Ubuntu GitHub-hosted runners in this public repository. [Build one stage](.github/workflows/gta8-stage.yml) is a reusable workflow called by the parent. No local build or paid runner is required to launch it.
 
-## Current result
+1. Prepare the physical [LTE hardware overlay](ci-gta8/ci/device.py). Check the public OTA, kernel, model and vendor manifest. Do not upload a stock backup or private credentials.
+2. Prepare the pinned source set and construct the Soong and Kati graph for `lineage_gta8-cp2a-user` and `otapackage`. Fail if commands are unresolved. Project the actual dependencies into the [stage plan](ci-gta8/scripts/plan.py).
+3. Schedule small batches of host utilities, generated files, native objects, framework dependencies, applications, installation and partitions. The job count depends on the graph. The plan reserves 8 GiB of free space during monitored stages.
+4. Reassemble the target files, create the full block OTA and independently verify it in another job. The final build target is `lineage_gta8-ota.zip`. A successful verify job publishes this file as a direct one-day Actions artifact. Check its SHA-256 against the job summary.
 
-**No new ROM ZIP was produced.** The [first source workflow run](https://github.com/TKieen/lineage24-gta8/actions/runs/52520069232) verified the OTA's SHA-256, CRCs and CMS integrity, staged 1,073 declared vendor files and generated the vendor makefiles. The standard runner had 4 CPUs, 15 GiB of RAM and 88 GiB free at the start. The capacity check stopped the job before the full Android sync with 85 GiB remaining. Compilation, linking, signing and output checks have not run. The initial pre-sync project counter showed zero checked-out projects. The script now counts the resolved manifest instead. That reporting change has not been rerun.
+Stage handoffs are temporary and scoped to the same run. The receiving job checks the plan digest, run, source commit and file checksums. It selects the needed paths from each parent. A failed stage stops downstream assembly. An expired handoff requires a fresh run. Source compilation receives no GitHub token. Keep changes reviewed before running this public workflow.
 
-## Workflows
+## Build and test status
 
-- [Runner and upstream checks](.github/workflows/check.yml) measure actual disk and RAM, check the input digest, test ZIP CRCs and inspect the Android version.
-- [Build from source](.github/workflows/build.yml) runs on manual dispatch from `main` on the standard public Ubuntu runner. The workflow uses read-only repository permissions. The compiler never runs on the developer PC.
-- The workflow stops with a failed capacity check if the full sync does not fit the selected budget. This intentionally produces **no ROM artifact**. The 400 GB budget follows [LineageOS build guidance for recent branches](https://lineageos.github.io/lineage_wiki/devices/b0s/build/). It is a planning allowance, not a measured lower bound for gta8. The same guide recommends 64 GB RAM. GitHub limits [hosted jobs](https://docs.github.com/en/actions/reference/limits) to six hours. Rerunning on the same class of runner will usually have the same limitation.
+- [Hardware input check](https://github.com/TKieen/lineage24-gta8/actions/runs/52528365565) exercised public OTA extraction and the device overlay.
+- [Three-job transfer test](https://github.com/TKieen/lineage24-gta8/actions/runs/52529193999) exercised synthetic graphs, metadata integrity and selective extraction on separate runners. It did not build Android.
+- [First distributed build attempt](https://github.com/TKieen/lineage24-gta8/actions/runs/52528907612). See [workflow history](https://github.com/TKieen/lineage24-gta8/actions/workflows/gta8-split.yml) for later attempts. A successful plan alone is insufficient to establish ROM availability.
+- [Single-runner experiment](.github/workflows/build.yml) is retained separately. It uses a conventional checkout and the `bacon` goal, with a 400 GB planning budget. That budget stopped [the original attempt](https://github.com/TKieen/lineage24-gta8/actions/runs/52520069232). The distributed workflow does not use that threshold.
+
+## Provenance and scope
+
+The [hardware inputs](config/source.json) are pinned to the [December 19, 2026 device configuration](https://github.com/ismail-demirbas/android_device_samsung_gta8common/tree/b87364e65c59a5f846eac25dc24a091c87d73719) and the [gta8 release](https://github.com/ismail-demirbas/android_device_samsung_gta8common/releases/tag/ota-linegeos24-20261219) by ismail-demirbas. The workflow uses the prebuilt LTE kernel, DTB and declared vendor files. [One pinned vendor library](https://github.com/iann404-t/vendor_samsung_gta8_x205/blob/a29b172f915619756205a4d2139d3aed193015a8/proprietary_full/lib/libwapi.so) supplies libwapi.so when missing from the package. All third-party material retains the applicable terms of its owners.
+
+The split platform uses the [locked AOSStudio-derived Android sources](ci-gta8/locks/lineage-24.0.xml) dated November 21, 2026, with [additional physical-device inputs](ci-gta8/locks/gta8-archives.json). These revisions differ from the full-checkout experiment. It is a port, not a byte-for-byte reproduction of the author's release. See [attribution](ci-gta8/NOTICE), [patch list](ci-gta8/patches/lineage/series.tsv) and [toolchain pins](ci-gta8/locks/inputs.json).
+
+This target excludes the emulator kernel, emulator package, microG, F-Droid, root and GApps. It uses Android's normal signed vbmeta output and restricts the OTA installer to the SM-X205. Experimental Android test keys are not production credentials. Whole-file CMS checks verify internal consistency. They cannot establish Samsung or recovery trust. Boot, LTE, encryption, firmware compatibility and recovery remain unverified. No additional performance, kernel or Dual Audio modifications are included.
 
 ## Storage experiments
 
@@ -23,17 +35,3 @@ No tablet backups, account credentials or signing keys belong here. This reposit
 - The [full profile](https://github.com/TKieen/lineage24-gta8/actions/runs/52521239488) measured seven repositories. The initial Clang transfer exceeded the per-command time budget, so that run is marked incomplete.
 - The [Linux profile](https://github.com/TKieen/lineage24-gta8/actions/runs/52524076592) measured all four selected checkouts. For the same commits of build-tools, Rust and JDK 21, allocated Git and file space fell from 11.62 GiB to 4.41 GiB. Clang is excluded from that comparison.
 - Taking the four Linux measurements plus the four other original checkouts gives 26.89 GiB for Git plus files, or 8.96 GiB for the read-only images alone. These are sums over eight input projects. They exclude intermediate build outputs, scratch space and packaging. The images have not been mounted or used to compile Android.
-
-The next research target is an OTA dependency graph for gta8. [AOSStudio's staged build](https://github.com/aosstudio/avd/actions/runs/51070080423) demonstrates a possible approach for an Android 17 emulator. Its graph, kernel, partitions and final package are unsuitable for a physical Galaxy Tab A8. The full ROM workflow retains its original capacity policy.
-
-## Input provenance
-
-[Source pins](config/source.json) cover the manifest, device configuration, extraction utilities, vendor configuration, kernel and published base ZIP. Android platform projects may still follow their manifest branches. A successful full sync records the resolved revisions on the runner. A byte-for-byte reproduction of the upstream release is not promised.
-
-The device tree comes from [ismail-demirbas](https://github.com/ismail-demirbas/android_device_samsung_gta8common). The scripts read the LTE vendor image inside the public release offline. Only paths listed in the device tree are staged. The pinned [libwapi.so source](https://github.com/iann404-t/vendor_samsung_gta8_x205/blob/a29b172f915619756205a4d2139d3aed193015a8/proprietary_full/lib/libwapi.so) supplies one file if absent. Third-party binaries remain subject to their owners’ terms. No vendor tree or device backups are committed here.
-
-## Output policy
-
-The target is `lineage_gta8-cp2a-user`, built by `m bacon` with the prebuilt kernel of the LTE device tree. No additional kernel, performance, root, GApps or Bluetooth patches are applied. The output check requires an Android 17 full block OTA, LTE model checks, a matching kernel, a valid ZIP and a matching whole-file signature. CMS verification checks consistency with the embedded certificate. It cannot establish that a particular recovery trusts it.
-
-A successful run uploads the new ROM ZIP directly as a one-day Actions artifact. Compare its SHA-256 with the job summary. Never substitute a source archive or an outer ZIP for an OTA. No successful source build or hardware compatibility is claimed until independently verified.
