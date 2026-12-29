@@ -29,17 +29,19 @@ jobs:
           PYTHONPATH: build-common/python:scripts
         run: |
           set -euo pipefail
-          python3 - <<'PY'
+          cat > "$RUNNER_TEMP/gta8-checkout.py" <<'PY'
           from pathlib import Path
           from source_inputs import projects, checkout
-          items = [p for p in projects() if str(p.path) in ("build/make","build/soong")]
-          assert len(items) == 2
-          archives = Path("out/archives").resolve()
-          archives.mkdir(parents=True)
-          for p in items:
-              p.archive.fetch(archives/p.archive.name)
-          checkout(items, archives, Path("out/source"))
+          if __name__ == "__main__":
+              items = [p for p in projects() if str(p.path) in ("build/make","build/soong")]
+              assert len(items) == 2
+              archives = Path("out/archives").resolve()
+              archives.mkdir(parents=True)
+              for p in items:
+                  p.archive.fetch(archives/p.archive.name)
+              checkout(items, archives, Path("out/source"))
           PY
+          python3 "$RUNNER_TEMP/gta8-checkout.py"
           patch --batch --forward --fuzz=0 -p1 -d out/source/build/soong -i "$PWD/patches/lineage/gta8-soong-memory.patch"
           mkdir -p out/tools out/res
           bash scripts/build-ziptime.sh out/source out/tools
