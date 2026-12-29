@@ -3,6 +3,7 @@
     "tree": "5b0ef4c7c2c0576725156976750e41fc0632db27"
   },
   "external/libjxl": {
+    "sha256": "17caf0b289328e881436e95b6887d2026ac46a43ce8d02a5445177728ea5dcf1",
     "tree": "44e0655bb030fb795e59ab11ffa6555eaf9047de"
   },
   "bootable/deprecated-ota": {
