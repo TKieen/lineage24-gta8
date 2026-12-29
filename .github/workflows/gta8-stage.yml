@@ -76,13 +76,33 @@ jobs:
         if: inputs.stage != 'verify'
         run: env -u GH_TOKEN -u GITHUB_TOKEN -u GITHUB_OUTPUT -u GITHUB_REPOSITORY bash ci/prepare-device.sh
 
-      - name: Fetch locked planning inputs without publishing a cache
+      - name: Restore one bounded public source cache
+        if: inputs.stage != 'verify'
+        id: sources
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ci-gta8/out/input-cache
+          key: gta8-inputs-arm64-913c6baa35-v1
+      - name: Reuse archived inputs before checking their digests
+        if: steps.sources.outputs.cache-hit == 'true'
+        run: python3 -I ci/archives.py restore
+      - name: Fetch and verify planning inputs
         if: inputs.stage == 'plan'
         run: |
           env -u GH_TOKEN -u GITHUB_TOKEN -u GITHUB_OUTPUT -u GITHUB_REPOSITORY \
             python scripts/measure.py --stage inputs --disk "$SPLIT_DIR" --min-free-gib 8 \
               --report "$SPLIT_DIR/input-disk.jsonl" -- python scripts/stage.py inputs plan
 
+      - name: Select up to 8 GB of public source archives
+        if: inputs.stage == 'plan' && steps.sources.outputs.cache-hit != 'true'
+        id: pack
+        run: python3 -I ci/archives.py collect
+      - name: Save one immutable cache of checked inputs
+        if: steps.pack.outcome == 'success'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ci-gta8/out/input-cache
+          key: gta8-inputs-arm64-913c6baa35-v1
       - name: Run the build in the Debian environment
         if: inputs.stage != 'verify'
         run: |
