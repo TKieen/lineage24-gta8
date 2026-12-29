@@ -191,9 +191,8 @@ def projects(archive_lock: str = "source-archives.json") -> list[Project]:
     }
     hashes: dict[str, dict[str, str]] = json.loads((LOCKS / archive_lock).read_text())
     if archive_lock == "source-archives.json":
-        # Goldfish is not part of the tablet dependency set. Its guest-specific
-        # patches must likewise stay out of patches/lineage/series.tsv.
-        hashes.pop("device/generic/goldfish", None)
+        # Cuttlefish imports the Goldfish Soong namespace even on a physical target.
+        # This does not select the emulator product, kernel or image packaging.
         libxaac = lock["libxaac"]
         hashes["external/libxaac"] = {
             "sha256": libxaac["sha256"],

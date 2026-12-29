@@ -52,6 +52,9 @@ def prepare(base, out):
             path.unlink()
     makefile = tree / "lineage_gta8.mk"
     edit(tree / "device.mk", "PRODUCT_BUILD_VBMETA_IMAGE := false", "PRODUCT_BUILD_VBMETA_IMAGE := true")
+    # Match the source-built CPython bootstrap used by the selected host tools.
+    with (tree / "BoardConfig.mk").open("a") as f:
+        f.write("\n$(call soong_config_set,cpython3,force_build_host,true)\n")
     edit(makefile, "TARGET_OTA_ASSERT_DEVICE := gta8,gta8tur,gta8wifi", "TARGET_OTA_ASSERT_DEVICE := gta8")
     board = (tree / "BoardConfig.mk").read_text()
     check("BOARD_AVB_ENABLE := true" in board and "AB_OTA_UPDATER := false" in board, "Expected AVB and block OTA")
