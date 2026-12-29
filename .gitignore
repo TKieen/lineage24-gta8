@@ -1,0 +1,15 @@
+*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/.github/
+!/.github/workflows/
+!/.github/workflows/*.yml
+!/scripts/
+!/scripts/*.py
+!/scripts/*.sh
+!/config/
+!/config/*.json
+!/config/*.xml
+!/patches/
+!/patches/*.patch
