@@ -41,10 +41,15 @@ def syntax():
         for ref in re.findall(r"(?<![\w./-])((?:scripts|ci|tools|configs)/[\w.-]+\.(?:py|sh|kt|java|bp|tsv|xml))\b",p.read_text()):
             if not (ROOT/ref).is_file():
                 problems.append(f"{p.name} references missing file {ref}")
+    heap_settings = []
     for line in (ROOT/"patches/lineage/series.tsv").read_text().splitlines():
         if not line.strip() or line.startswith("#"):
             continue
-        check((ROOT/"patches/lineage"/line.split("\t")[-1]).is_file(), f"Missing patch {line}")
+        patch = ROOT/"patches/lineage"/line.split("\t")[-1]
+        check(patch.is_file(), f"Missing patch {line}")
+        if patch.is_file() and re.search(r"^\+.*GOMEMLIMIT", patch.read_text(), flags=re.M):
+            heap_settings.append(patch.name)
+    check(len(heap_settings) == 1, f"Expected one Soong heap patch, got {heap_settings}")
 
 
 def inputs():

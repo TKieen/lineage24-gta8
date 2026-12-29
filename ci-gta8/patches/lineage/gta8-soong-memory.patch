@@ -1,9 +1,0 @@
-Give the Go runtime a soft heap budget during Soong analysis on 15 GiB runners.
-Blueprint constructs a fresh environment for the analysis process.
-
---- a/ui/build/soong.go
-+++ b/ui/build/soong.go
-@@ -217 +217,2 @@
--	invocationEnv := make(map[string]string)
-+	invocationEnv := make(map[string]string)
-+	invocationEnv["GOMEMLIMIT"] = "11776MiB"

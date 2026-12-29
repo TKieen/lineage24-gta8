@@ -42,7 +42,16 @@ jobs:
               checkout(items, archives, Path("out/source"))
           PY
           python3 "$RUNNER_TEMP/gta8-checkout.py"
-          patch --batch --forward --fuzz=0 -p1 -d out/source/build/soong -i "$PWD/patches/lineage/gta8-soong-memory.patch"
+          while IFS=$'\t' read -r scope name; do
+            folder=out/source/$scope
+            case "$scope" in
+              build/soong) ;;
+              .) grep -q '^--- a/build/soong/' "patches/lineage/$name" || continue ;;
+              *) continue ;;
+            esac
+            patch --batch --forward --fuzz=0 --no-backup-if-mismatch -p1 -d "$folder" -i "$PWD/patches/lineage/$name"
+          done < patches/lineage/series.tsv
+          test "$(grep -c 'GOMEMLIMIT' out/source/build/soong/ui/build/soong.go)" -eq 1
           mkdir -p out/tools out/res
           bash scripts/build-ziptime.sh out/source out/tools
           echo "test" > out/res/example
