@@ -277,8 +277,7 @@ def ota_actions(
         for name in names
         if graph.producer.get(PRODUCT + name) in paths
     }
-    if not partitions:
-        raise ValueError("No boot ramdisk, cache or partition targets in the OTA graph")
+    # A build which generates all images inside target_files has no standalone partition jobs.
     return final, partitions
 
 
@@ -362,6 +361,11 @@ def plan(graph: Graph, validations: set[str]) -> tuple[Plan, dict[str, set[str]]
                 for output in graph.outputs[producer]
                 if output.endswith(".h")
             )
+    # Avoid retaining recursive closure memo tables alongside the full job DAG.
+    leaves.cache_clear()
+    runtime_files.cache_clear()
+    notice_metadata.cache_clear()
+    del base_images
     final_actions, candidates = ota_actions(graph, paths)
     # The filesystem recipes read the Kati fingerprint files and use the
     # system tree's filesystem config when assigning modes and ownership.
@@ -418,8 +422,7 @@ def plan(graph: Graph, validations: set[str]) -> tuple[Plan, dict[str, set[str]]
             partition[node] = candidates[node]
         elif not children[node] and node not in validation_nodes:
             image.add(node)
-    if not partition:
-        raise ValueError("The OTA graph has no independent partition workload")
+    # The workflow emits an empty-wave placeholder if all candidates belong to image.
     pre_tail = real - image - partition.keys()
     device_objects = {
         node
@@ -594,7 +597,9 @@ def plan(graph: Graph, validations: set[str]) -> tuple[Plan, dict[str, set[str]]
         framework_lanes[node] = lanes
         if len(lanes) == 1:
             waves[node] = "framework-products"
-            shards[node] = f"framework-{next(iter(lanes))}"
+            # "framework-apps" / "framework-mainline" are already names in the
+            # preceding framework wave. Keep the physical job IDs distinct.
+            shards[node] = f"framework-products-{next(iter(lanes))}"
         else:
             shards[node] = "framework-shared"
 
@@ -629,6 +634,8 @@ def plan(graph: Graph, validations: set[str]) -> tuple[Plan, dict[str, set[str]]
         shard, wave = shards[node], waves[node]
         inputs = paths[node]
         virtual = list(graph.inputs[node])
+        if shard in stages and stages[shard]["wave"] != wave:
+            raise ValueError(f"Stage name reused across waves: {shard}")
         if shard not in stages:
             stages[shard] = Stage(
                 wave=wave, actions=0, parents={}, exports=[], configured=[]
@@ -647,7 +654,11 @@ def plan(graph: Graph, validations: set[str]) -> tuple[Plan, dict[str, set[str]]
         stages[shard]["actions"] += 1
         manifests[shard].update(graph.outputs[node])
         for path in inputs:
-            if root_setup is not None and path == ROOT_SETUP and shard in ROOT_SETUP_STAGES:
+            if (
+                root_setup is not None
+                and graph.producer.get(path) == root_setup
+                and shard in ROOT_SETUP_STAGES
+            ):
                 continue
             producer = graph.producer.get(path)
             if producer is None:
@@ -685,20 +696,28 @@ def plan(graph: Graph, validations: set[str]) -> tuple[Plan, dict[str, set[str]]
         ndk_stage = shards[ndk_producer]
         ndk_headers = {
             path
-            for path in graph.inputs[ndk_producer]
+            for path in paths[ndk_producer]
             if path.startswith(BUILD + NDK_INCLUDE)
         }
-        if not ndk_headers or any(
-            shards.get(graph.producer.get(path)) != ndk_stage for path in ndk_headers
-        ):
-            raise ValueError("NDK sysroot headers must be built with their stamp")
-        if NDK_HEADERS_STAMP in exported[ndk_stage]:
-            headers = {path.removeprefix(BUILD) for path in ndk_headers}
-            exported[ndk_stage].update(headers)
-            for stage_parents in external.values():
-                ndk_inputs = stage_parents.get(ndk_stage)
-                if ndk_inputs and NDK_HEADERS_STAMP in ndk_inputs:
-                    ndk_inputs.update(headers)
+        if not ndk_headers:
+            raise ValueError("NDK stamp without a declared sysroot header set")
+        # Any importer of the stamp also needs the actual headers. Some
+        # may have been installed by an earlier job than the stamp itself.
+        consumers = [
+            consumer for consumer, stage_parents in external.items()
+            if NDK_HEADERS_STAMP in stage_parents.get(ndk_stage, set())
+        ]
+        for path in ndk_headers:
+            relative = path.removeprefix(BUILD)
+            node = graph.producer.get(path)
+            for consumer in consumers:
+                if node is None:
+                    configured[consumer].add(relative)
+                else:
+                    owner = shards[node]
+                    if owner != consumer:
+                        exported[owner].add(relative)
+                        external[consumer][owner].add(relative)
 
     for name, stage in stages.items():
         configured[name].update(release_maps(configured[name]))
@@ -871,12 +890,83 @@ def safe_output(path: str) -> Path:
     return Path(parsed)
 
 
+def audit_stages(
+    graph: Graph,
+    result: Plan,
+    selection: dict[str, set[str]],
+    validations: set[str],
+) -> None:
+    """Check the handoff cut while the real Ninja graph is still resident.
+
+    Do not create fake imported files: every input of each projected rule must
+    be a source, configured snapshot, another selected output or an explicit
+    export from an earlier wave. This is a static test, not an Android build.
+    """
+    waves = (
+        "prepare", "platform", "framework-base", "framework-core",
+        "framework-core-system", "framework", "framework-products",
+        "components", "install", "partitions", "image",
+    )
+    stages = result["stages"]
+    if set(selection) != set(stages) or "image" not in selection:
+        raise ValueError("Missing or mismatched stage manifests")
+    if not {OTA, TARGET_FILES} <= selection["image"]:
+        raise ValueError("target_files and the physical OTA must be co-located")
+    if RECOVERY_SETUP in graph.producer and RECOVERY_SETUP not in selection["image"]:
+        raise ValueError("Recovery staging directory would not reach the OTA")
+    matrix = [(wave, job) for wave, names in result["matrices"].items() for job in names]
+    if len(matrix) != len(stages) or {job for _, job in matrix} != set(stages):
+        raise ValueError("Stage matrix has a missing or duplicate job")
+    if any(len(names) > 256 for names in result["matrices"].values()):
+        raise ValueError("GitHub Actions matrix exceeds 256 entries")
+    for wave, job in matrix:
+        if wave not in waves or stages[job]["wave"] != wave:
+            raise ValueError(f"Wrong wave for {job}")
+        if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,95}", job):
+            raise ValueError(f"Malformed stage ID {job!r}")
+        if wave in ("image", "install") and job != wave:
+            raise ValueError(f"Unexpected singleton stage {job}")
+    scheduled = set()
+    for job, info in stages.items():
+        available = set(info["configured"])
+        for parent, members in info["parents"].items():
+            if parent not in stages or waves.index(stages[parent]["wave"]) >= waves.index(info["wave"]):
+                raise ValueError(f"Invalid dependency {parent} -> {job}")
+            if not set(members).issubset(stages[parent]["exports"]):
+                raise ValueError(f"Missing exports from {parent} to {job}")
+            for member in members:
+                if BUILD + member not in selection[parent]:
+                    raise ValueError(f"Missing producer for {member} in {parent}")
+            available.update(members)
+        selected = selection[job]
+        for node in {graph.producer[f] for f in selected}:
+            if graph.rules[node] != "phony":
+                scheduled.add(node)
+            for src in graph.inputs[node]:
+                if src in selected:
+                    continue
+                if src.startswith(BUILD) and src.removeprefix(BUILD) in available:
+                    continue
+                if src in graph.producer or src.startswith(BUILD):
+                    raise ValueError(f"Uncovered dependency in {job}: {src}")
+    for node, rule in graph.rules.items():
+        if rule != "phony" and node not in scheduled:
+            raise ValueError(f"Unscheduled rule {node}: {rule}")
+    for path in validations:
+        node = graph.producer.get(path)
+        if node is None or (graph.rules[node] != "phony" and node not in scheduled):
+            raise ValueError(f"Unscheduled validation {path}")
+    print(f"Audited {len(stages)} jobs, {len(scheduled)} Ninja actions, "
+          f"{len(validations)} validations and the GTA8 package boundary.", flush=True)
+
+
 def write_plan(
     graph: Graph, validations: set[str], ninja_root: Path, entry: str, destination: Path
 ) -> Plan:
     print(f"Scheduled {len(validations)} Ninja validation targets")
     destination.mkdir()
     result, selection = plan(graph, validations)
+    audit_stages(graph, result, selection, validations)
     (destination / "plan.json").write_text(
         json.dumps(result, separators=(",", ":")) + "\n"
     )

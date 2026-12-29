@@ -51,6 +51,43 @@ def signature(path, certificate):
             need(proc.wait() == 0, "CMS integrity check failed")
 
 
+def check_x205_output(z, meta, script):
+    """Validate the physical target, including the policy in ci-gta8/ci/device.py."""
+    need(meta.get("pre-device") == "gta8", "Candidate is not the SM-X205-only variant")
+    need(b'"x207"' not in script and b"Expected SM-X205" in script,
+         "Expected the SM-X205 LTE model gate")
+    need(not any(name.startswith("x207vendor/") for name in z.namelist()), "X207 overlay in X205 OTA")
+    need(b'package_extract_file("vbmeta.img", "/dev/block/by-name/vbmeta")' in script,
+         "Expected the vbmeta install action")
+    # This checks the shape of the embedded header, not trust in a bootloader key.
+    vbmeta = z.read("vbmeta.img")
+    need(len(vbmeta) >= 256 and vbmeta[:4] == b"AVB0", "Invalid vbmeta")
+    auth, aux, algorithm = struct.unpack_from(">QQI", vbmeta, 12)
+    hash_off, hash_len, sig_off, sig_len, key_off, key_len = struct.unpack_from(">6Q", vbmeta, 32)
+    need(algorithm > 0 and 256 + auth + aux <= len(vbmeta) and auth % 64 == aux % 64 == 0,
+         "Invalid signed vbmeta block sizes")
+    need(hash_len and sig_len and key_len and hash_off + hash_len <= auth
+         and sig_off + sig_len <= auth and key_off + key_len <= aux,
+         "Incomplete vbmeta authentication block")
+    need(struct.unpack_from(">I", vbmeta, 120)[0] == 0, "Unexpected vbmeta flags")
+    need(any(vbmeta[256 + sig_off:256 + sig_off + sig_len]), "Blank vbmeta signature")
+    ops = [line.strip().split() for line in z.read("dynamic_partitions_op_list").decode().splitlines()
+           if line.strip() and not line.lstrip().startswith("#")]
+    need(ops and ops.pop(0) == ["remove_all_groups"], "Expected full dynamic OTA")
+    groups = [row[1:] for row in ops if row[0] == "add_group"]
+    need(len(groups) == 1 and groups[0][0] == "group_unisoc" and 0 < int(groups[0][1]) <= 6736052224,
+         "Unexpected dynamic group or size")
+    size = int(groups[0][1])
+    need(all(row[0] in ("add_group", "add", "resize") and len(row) == 3 for row in ops),
+         "Unexpected dynamic partition operation")
+    added = sorted((row[1], row[2]) for row in ops if row[0] == "add")
+    need(added == sorted((part, "group_unisoc") for part in PARTITIONS), "Wrong logical partitions")
+    resized = [(row[1], int(row[2])) for row in ops if row[0] == "resize"]
+    need(sorted(p for p, _ in resized) == sorted(PARTITIONS)
+         and all(n > 0 and n % 4096 == 0 for _, n in resized)
+         and sum(n for _, n in resized) <= size, "Invalid logical partition sizes")
+
+
 def inspect(path, upstream):
     h = digest(path)
     if upstream:
@@ -84,11 +121,15 @@ def inspect(path, upstream):
         size, page = struct.unpack_from("<I", boot, 8)[0], struct.unpack_from("<I", boot, 36)[0]
         need(hashlib.sha256(boot[page:page+size]).hexdigest() == CFG["kernel_sha256"],
              "Kernel differs from pinned baseline")
+        if not upstream:
+            check_x205_output(z, meta, script)
         cert = z.read("META-INF/com/android/otacert")
     signature(path, cert)
     return {"kind": "upstream" if upstream else "source-build", "zip": path.name, "sha256": h,
             "bytes": path.stat().st_size, "sdk": 37, "device": "gta8", "type": "BLOCK",
-            "cms_integrity": True, "boot_tested": False, "recovery_trust_tested": False}
+            "cms_integrity": True, "boot_tested": False, "recovery_trust_tested": False,
+            "x205_only": not upstream, "full_dynamic_layout": not upstream,
+            "signed_vbmeta_header": not upstream, "avb_chain_verified": False}
 
 
 if __name__ == "__main__":

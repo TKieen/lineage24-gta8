@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path, PurePosixPath
+import posixpath
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
@@ -311,9 +312,22 @@ def build_plan_support(env: dict[str, str], source: Path, openssl: Path) -> None
 def tar_paths(
     root: Path, archive: Path, paths: list[str], *, extract: bool = False
 ) -> None:
-    members = b"".join(os.fsencode(safe_output(path)) + b"\0" for path in paths)
-    if not members:
+    # Empty export sets can occur for validation-only shards. Still create
+    # a valid empty GNU tar so the ordinary handoff remains uniform.
+    if extract and not paths:
         return
+    members = bytearray()
+    for path in paths:
+        member = safe_output(path_ok(path))
+        if not extract and member.suffix.lower() == ".pem":
+            pem = root / member
+            if pem.is_symlink():
+                raise ValueError(f"Unsupported PEM symlink in stage outputs: {member}")
+            with pem.open("rb") as stream:
+                if b"PRIVATE KEY-----" in stream.read(8192):
+                    raise ValueError(f"Private signing material in stage outputs: {member}")
+        members.extend(os.fsencode(member))
+        members.append(0)
     root.mkdir(parents=True, exist_ok=True)
     tar = [
         "tar",
@@ -430,7 +444,7 @@ def save_plan(destination: Path) -> None:
     members = subprocess.check_output(["tar", "-tf", configured, "-I", "zstd"], text=True)
     missing = {
         path for stage in plan["stages"].values() for path in stage["configured"]
-    } - set(members.splitlines())
+    } - {name.removesuffix("/") for name in members.splitlines()}
     if missing:
         raise ValueError(f"Uncovered configured files in graph: {sorted(missing)[:4]}")
     for entry in plan["stages"].values():
@@ -444,6 +458,8 @@ def save_plan(destination: Path) -> None:
         "plan.json", "selection.json", configured.name, *SUPPORT_ARCHIVES,
         *(str(f.relative_to(PLAN)) for f in sorted((PLAN / "manifests").rglob("*.ninja"))),
     ]
+    files.append("hardware.sha256")
+    (PLAN / "hardware.sha256").write_text(hardware_identity() + "\n")
     tar_paths(PLAN, destination, files)
     room()
 
@@ -464,6 +480,7 @@ def register_guest_links(work: Path, paths: list[str]) -> None:
         "apex",
         "data",
         "odm",
+        "odm_dlkm",
         "product",
         "optics",
         "prism",
@@ -491,7 +508,16 @@ def register_guest_links(work: Path, paths: list[str]) -> None:
                 and len(target) == 1
                 and target[0].isdecimal()
             )
-            if guest_path or apex_version:
+            # Only treat targets as runtime-only if their guest location is
+            # genuinely on a dynamic mount. Never ignore a missing host .so.
+            guest_parts = PurePosixPath(path.removeprefix(product)).parts
+            runtime_relative = False
+            if guest_parts and guest_parts[0] in guest_roots and not link.readlink().is_absolute():
+                guest = posixpath.normpath(posixpath.join(
+                    "/", *guest_parts[:-1], link.readlink().as_posix()
+                ))
+                runtime_relative = guest.startswith(("/apex/", "/vendor_dlkm/", "/odm_dlkm/"))
+            if guest_path or apex_version or runtime_relative:
                 print(f"build {ninja_path(BUILD + path)}: phony", file=manifest)
 
 
@@ -523,10 +549,21 @@ def restore_support(directory: Path) -> None:
 
 
 
+def hardware_identity() -> str:
+    receipt = json.loads((OUT / "hardware/receipt.json").read_text())
+    value = receipt["hardware_tree_sha256"]
+    if (receipt.get("device") != "SM-X205" or len(value) != 64
+            or any(c not in "0123456789abcdef" for c in value)):
+        raise ValueError("Unexpected hardware receipt")
+    return value
+
+
 def build_job(stage: str) -> None:
     restored = json.loads((STATE / "restored.json").read_text())
     if restored["stage"] != stage:
         raise ValueError("Wrong parent set restored")
+    if (PLAN / "hardware.sha256").read_text().strip() != hardware_identity():
+        raise ValueError("Worker hardware files differ from the plan job")
     plan = load_plan(PLAN)
     info = plan["stages"][stage]
     env = build_environment("build")
@@ -594,7 +631,7 @@ def main() -> None:
     matrices = plan["matrices"]
     for name in ("prepare", "platform", "framework-base", "framework-core",
                  "framework-core-system", "framework", "framework-products",
-                 "components", "partitions"):
+                 "components", "install", "partitions"):
         # A no-op job keeps the dependency chain connected when a wave is empty.
         if not matrices.get(name):
             matrices[name] = ["empty-wave"]

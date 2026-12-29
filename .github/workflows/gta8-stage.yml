@@ -68,7 +68,23 @@ jobs:
 
       - name: Catch broken paths, missing dependencies and stage mismatches early
         if: inputs.stage == 'plan'
-        run: python scripts/preflight.py
+        run: |
+          python scripts/preflight.py
+          python scripts/test_gta8_plan.py
+          python scripts/test_gta8_projection.py
+
+      - name: Start pinned Debian build environment
+        if: inputs.stage != 'verify'
+        run: |
+          set -euo pipefail
+          if [[ "$STAGE" == plan ]]; then
+            test "$(df -B1 --output=avail "$SPLIT_DIR" | tail -1)" -gt 17179869184
+            swap_file=$(mktemp "$RUNNER_TEMP/gta8-plan-swap.XXXXXXXX")
+            fallocate -l 8G "$swap_file"
+            sudo mkswap "$swap_file"
+            sudo swapon "$swap_file"
+          fi
+          bash ci/run-debian.sh start
 
       - name: Restore this run's verified dependencies one at a time
         if: inputs.stage != 'plan'
@@ -126,18 +142,6 @@ jobs:
         with:
           path: ci-gta8/out/large-inputs
           key: gta8-large-public-913c6baa35-v1
-      - name: Start pinned Debian build environment
-        if: inputs.stage != 'verify'
-        run: |
-          set -euo pipefail
-          if [[ "$STAGE" == plan ]]; then
-            test "$(df -B1 --output=avail "$SPLIT_DIR" | tail -1)" -gt 17179869184
-            swap_file=$(mktemp "$RUNNER_TEMP/gta8-plan-swap.XXXXXXXX")
-            fallocate -l 8G "$swap_file"
-            sudo mkswap "$swap_file"
-            sudo swapon "$swap_file"
-          fi
-          bash ci/run-debian.sh start
       - name: Assemble Android sources, LTE overlay and host tools
         if: inputs.stage != 'verify'
         run: bash ci/run-debian.sh source
@@ -171,13 +175,14 @@ jobs:
         run: bash ci/run-debian.sh stop
 
       - name: Verify the full block OTA, kernel, LTE checks and signer consistency
-        if: inputs.stage == 'verify'
+        if: inputs.stage == 'image' || inputs.stage == 'verify'
         run: |
           set -euo pipefail
           python ../scripts/verify_ota.py "$SPLIT_DIR/lineage_gta8-ota.zip" | tee "$SPLIT_DIR/check.json"
           test "$(jq -r .kind "$SPLIT_DIR/check.json")" = source-build
+          jq -e '.cms_integrity and .x205_only and .signed_vbmeta_header and .full_dynamic_layout' "$SPLIT_DIR/check.json" >/dev/null
           echo "Full OTA SHA-256 $(jq -r .sha256 "$SPLIT_DIR/check.json")" >> "$GITHUB_STEP_SUMMARY"
-          echo 'Static checks only. Device boot, recovery trust and firmware compatibility are untested.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Static checks only. Device boot, AVB chain, recovery trust and firmware compatibility are untested.' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set build matrices
         id: matrices

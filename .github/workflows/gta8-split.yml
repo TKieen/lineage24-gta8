@@ -120,7 +120,7 @@ jobs:
     needs: [plan, components]
     uses: ./.github/workflows/gta8-stage.yml
     with:
-      stage: install
+      stage: ${{ fromJSON(needs.plan.outputs.matrices)['install'][0] }}
       plan_digest: ${{ needs.plan.outputs.plan_digest }}
 
   partitions:

@@ -2,6 +2,7 @@
 """One-run Android CI artifact handoff. No repository writes or persistent cache."""
 import argparse
 import hashlib
+from http.client import IncompleteRead
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -37,7 +38,8 @@ def path_ok(name):
     parsed = PurePosixPath(name)
     check(bool(parsed.parts) and not parsed.is_absolute() and ".." not in parsed.parts
           and not re.search(r"[\x00-\x1f]", name), "Unsafe handoff member")
-    check(not name.lower().endswith(KEYS), "Refusing signing material in stage outputs")
+    check(not name.lower().endswith(KEYS) and not {".git", ".ssh", ".gnupg"}.intersection(parsed.parts),
+          "Refusing credentials or signing material in stage outputs")
     return name
 
 
@@ -136,6 +138,8 @@ def get_artifact(row, dest):
     n = int(entry["size_in_bytes"])
     expected = entry["digest"].removeprefix("sha256:")
     check(n > 0 and DIGEST.fullmatch(expected), "Invalid artifact metadata")
+    # Remove only this function's temporary, unverified partial transfer on retry.
+    dest.unlink(missing_ok=True)
     room(n)
     acc = hashlib.sha256()
     with github(f"artifacts/{artifact_id}/zip") as reply, dest.open("wb") as f:
@@ -144,7 +148,9 @@ def get_artifact(row, dest):
             f.write(chunk)
             acc.update(chunk)
             check(f.tell() <= n, "Artifact exceeds declared size")
-    check(dest.stat().st_size == n and acc.hexdigest() == expected, "Artifact SHA-256 mismatch")
+    if dest.stat().st_size != n:
+        raise IncompleteRead(b"", n - dest.stat().st_size)
+    check(acc.hexdigest() == expected, "Artifact SHA-256 mismatch")
     return att
 
 
@@ -163,7 +169,9 @@ def stream_tar(stream, target, allow):
                     f.write(os.fsencode(path_ok(name)) + b"\0")
             cmd += ["--no-recursion", "--null", "--verbatim-files-from", "--files-from", str(selection)]
         # The plan is an allowlisted archive from this same run and SHA; never restore on another run.
-        with subprocess.Popen(cmd, stdin=subprocess.PIPE, start_new_session=True) as p:
+        env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8"}
+        # GNU tar and its zstd child do not need the GitHub API credential.
+        with subprocess.Popen(cmd, stdin=subprocess.PIPE, start_new_session=True, env=env) as p:
             try:
                 count = 0
                 while block := stream.read(CHUNK):
@@ -189,7 +197,7 @@ def restore_one(stage, row, plan_digest, allow):
             try:
                 source_attempt = get_artifact(row, local)
                 break
-            except (HTTPError, URLError, TimeoutError) as err:
+            except (HTTPError, URLError, TimeoutError, IncompleteRead, ConnectionError) as err:
                 if attempt == 3:
                     raise RuntimeError(f"Could not read '{stage}' artifact ({type(err).__name__})") from None
                 time.sleep(5 * (attempt + 1))
@@ -235,7 +243,7 @@ def restore(stage):
                 time.sleep(5 * attempt)
             try:
                 catalog = inventory()
-            except (HTTPError, URLError, TimeoutError) as err:
+            except (HTTPError, URLError, TimeoutError, IncompleteRead, ConnectionError) as err:
                 if attempt == 3:
                     raise RuntimeError(f"Cannot list this run's artifacts ({type(err).__name__})") from None
         if name not in catalog:
@@ -255,7 +263,8 @@ def restore(stage):
         check(set(paths).issubset(plan["stages"][parent]["exports"]), "Dependency is not exported")
         if paths:
             restore_one(parent, get(parent), digest, paths)
-    (STATE / "restored.json").write_text(json.dumps({"stage": stage, "plan": digest}))
+    restored = {"stage": stage, "plan": digest}
+    (STATE / "restored.json").write_text(json.dumps(restored))
     summary(f"Ready for {stage}. Free space {shutil.disk_usage(STATE).free / 2**30:.2f} GiB.")
 
 
