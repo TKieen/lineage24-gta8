@@ -46,6 +46,8 @@ printf '%s  %s\n' "$(jq -er .lineage.manifest_sha256 "$lock")" "$manifest" | sha
 printf '%s  %s\n' "$webview_sha" "$inputs/webview/SystemWebView64.apk" | sha256sum --check --status
 test -f "$source/Android.bp"
 cp -a -- "$host_tools"/. "$work/tools/"
+test -x "$work/tools/ziptime"
+test -x "$host_path/zip"
 for tool in ckati ninja toybox; do
     cp -p -- "$inputs/aosp-host-tools/bin/$tool" "$work/tools/$tool"
 done
@@ -121,6 +123,19 @@ if [[ $mode == stage ]]; then
     exec "${stage_run[@]}" aosstudio_stage
 fi
 run=("${ninja_command[@]}" -f "$build/combined-$product.ninja" -d nothreads -d keepdepfile)
+if [[ $mode == graph && $# == 2 && $2 == --check-inputs ]]; then
+    # Same cwd, environment and mounts as Ninja. Never execute an input.
+    missing=0
+    "${sandbox[@]}" /usr/bin/python3 -I -B -S "$root/scripts/graph_inputs.py" || missing=$?
+    goals=("$artifact")
+    if [[ -s $work/gta8-validators.ninja ]]; then
+        run=("${ninja_command[@]}" -f /mnt/work/gta8-validators.ninja -d nothreads -d keepdepfile)
+        goals+=(gta8_validations_all)
+    fi
+    # Preserve Ninja's own diagnostic and error code even if the inventory failed.
+    "${run[@]}" -n "${goals[@]}" >/dev/null
+    exit "$missing"
+fi
 if [[ $mode == graph && $# -gt 1 ]]; then
     [[ $# == 2 && $2 == --validators && -s $work/gta8-validators.ninja ]]
     run=("${ninja_command[@]}" -f /mnt/work/gta8-validators.ninja -d nothreads -d keepdepfile)
@@ -149,7 +164,6 @@ libcxx="$intermediate/prebuilts/clang/host/linux-x86/libc++/linux_glibc_x86_64_s
 if [[ $mode == graph ]]; then
     # A dry run needs to resolve the tool path. The support step builds it.
     [[ -e $work/tools/create_minidebuginfo ]] || touch -- "$work/tools/create_minidebuginfo"
-    "${run[@]}" -n "$artifact" >/dev/null
     "${run[@]}" -t graph "$minidebug" "$libcxx" > "$work/minidebug.dot"
     exec "${run[@]}" -t graph "$artifact"
 fi

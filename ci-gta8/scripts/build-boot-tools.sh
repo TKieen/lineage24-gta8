@@ -5,6 +5,7 @@ tools=${2:?Expected the host tools directory}
 paths=${3:?Expected the host path directory}
 root=$(realpath -e -- "$(dirname -- "${BASH_SOURCE[0]}")/..")
 mkdir -p -- "$tools" "$paths"
+bash "$root/scripts/build-ziptime.sh" "$source" "$tools"
 
 libhost=$source/build/make/tools/libhost
 cc -O2 -D_FILE_OFFSET_BITS=64 -I "$libhost/include" \
@@ -52,7 +53,8 @@ for name in awk basename bc bzcat bzip2 cat chmod cmp comm cp cut date dd dirnam
     echo egrep env file find getconf getopt grep gzip head hostname id install ln ls md5sum \
     mkdir mktemp mv nl od paste patch pgrep pkill printf ps pwd python3 readlink realpath \
     rm rmdir sed seq setsid sha1sum sha256sum sha512sum sleep sort stat tail tar tee test \
-    timeout touch tr true truncate uname uniq wc which whoami xargs xxd xz xzcat zipinfo; do
+    timeout touch tr true truncate uname uniq wc which whoami xargs xxd xz xzcat zipinfo \
+    zip unzip rsync; do
     ln -s -- "/usr/bin/$name" "$paths/$name"
 done
 ln -s -- /usr/bin/python3 "$paths/python"

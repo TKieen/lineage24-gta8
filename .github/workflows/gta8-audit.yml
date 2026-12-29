@@ -22,6 +22,37 @@ jobs:
           python3 scripts/test_gta8_plan.py
           python3 scripts/test_gta8_projection.py
           python3 scripts/test_handoff.py
+      - name: Check the pinned recovery ZIP utility and the Soong runtime setting
+        working-directory: ci-gta8
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          PYTHONPATH: build-common/python:scripts
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          from source_inputs import projects, checkout
+          items = [p for p in projects() if str(p.path) in ("build/make","build/soong")]
+          assert len(items) == 2
+          archives = Path("out/archives").resolve()
+          archives.mkdir(parents=True)
+          for p in items:
+              p.archive.fetch(archives/p.archive.name)
+          checkout(items, archives, Path("out/source"))
+          PY
+          patch --batch --forward --fuzz=0 -p1 -d out/source/build/soong -i "$PWD/patches/lineage/gta8-soong-memory.patch"
+          mkdir -p out/tools out/res
+          bash scripts/build-ziptime.sh out/source out/tools
+          echo "test" > out/res/example
+          find out/res -type f | sort | zip -0qrjX out/recovery-resource.dat -@
+          out/tools/ziptime out/recovery-resource.dat
+          python3 - <<'PY'
+          from zipfile import ZipFile
+          with ZipFile("out/recovery-resource.dat") as z:
+              assert z.read("example") == b"test\n"
+              assert z.getinfo("example").date_time == (2008, 1, 1, 0, 0, 0)
+          print("PASS recovery ZIP content and ziptime date")
+          PY
       - name: Verify Debian and the offline build namespace before a full checkout
         working-directory: ci-gta8
         env:

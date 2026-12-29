@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 from typing import cast
 from zipfile import ZipFile
 
+from graph_inputs import emit_leaves
 from input_cache import Download, fetch_group
 from plan import (
     BUILD,
@@ -400,9 +401,21 @@ def generate_graph(env: dict[str, str]) -> list[str]:
     del validators
     print(f"Graph has {len(graph.rules)} actions including aliases", flush=True)
     configured = graph_configured(graph)
-    del graph
-    with (WORK / "minidebug.dot").open() as dot:
-        configured.update(graph_configured(read_graph(dot)))
+    # Reuse both parsed DOT graphs, then release them before launching Ninja.
+    # Stream the leaf inventory on stdin to avoid ARG_MAX and per-file shells.
+    with TemporaryDirectory(dir=GRAPH) as scratch:
+        names = Path(scratch) / "leaves.jsonl"
+        seen = set()
+        with names.open("w", encoding="ascii") as out:
+            emit_leaves(graph, out, seen)
+            del graph
+            with (WORK / "minidebug.dot").open() as dot:
+                support_graph = read_graph(dot)
+            emit_leaves(support_graph, out, seen)
+            configured.update(graph_configured(support_graph))
+            del support_graph, seen
+        with names.open("rb") as stream:
+            subprocess.run([*graph_command, "--check-inputs"], env=env, stdin=stream, check=True)
     tar_paths(ninja_root, GRAPH / "configured.tar.zst", sorted(configured))
     (GRAPH / "validations.txt").write_text("\n".join(sorted(validations)))
     for member in sorted(manifests):
