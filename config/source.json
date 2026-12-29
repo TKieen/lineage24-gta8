@@ -1,0 +1,20 @@
+{
+  "device": "gta8",
+  "product": "lineage_gta8",
+  "release": "cp2a",
+  "variant": "user",
+  "manifest_commit": "ab90dc853a5a82f35d2ac31d52125b41740fb4df",
+  "device_url": "https://github.com/ismail-demirbas/android_device_samsung_gta8common.git",
+  "device_commit": "b87364e65c59a5f846eac25dc24a091c87d73719",
+  "lineage_config_commit": "39b0e18717003d60942340aa9de88c89c1103424",
+  "extract_utils_commit": "cb1891793d55bc15f1b5b0ee9a2490c819f60d0f",
+  "extract_tools_commit": "aaeb969a477321411279c03799f45ae9f94f770b",
+  "kernel_sha256": "692f398e7aadd61494f14aa2464f7adf08008e1fd6ed18c75105a2b22a2cffca",
+  "upstream_url": "https://github.com/ismail-demirbas/android_device_samsung_gta8common/releases/download/ota-linegeos24-20261219/lineage-24.0-20261219-UNOFFICIAL-gta8.zip",
+  "upstream_bytes": 1599876670,
+  "upstream_sha256": "07c699192880652e8ed8c59969f8edb5457f3134eb558a2db6cda0bca87d14c6",
+  "wapi_url": "https://raw.githubusercontent.com/iann404-t/vendor_samsung_gta8_x205/a29b172f915619756205a4d2139d3aed193015a8/proprietary_full/lib/libwapi.so",
+  "wapi_sha256": "6d4ad73dbb8d9b79779526d9c84d317951988fa04353ab6b654fe3a1ed961ae5",
+  "blob_count": 1073,
+  "storage_budget_bytes": 400000000000
+}

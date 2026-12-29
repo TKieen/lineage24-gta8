@@ -1,0 +1,87 @@
+name: Build LineageOS 24 for SM-X205
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gta8-full-source
+  cancel-in-progress: false
+
+jobs:
+  rom:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - name: Check out build instructions
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Measure resources on the free runner
+        run: |
+          set -euo pipefail
+          disk=$(df -B1 --output=avail "$RUNNER_TEMP" | tail -1)
+          ram=$(awk '/^MemTotal:/{print $2}' /proc/meminfo)
+          echo "BASE=$RUNNER_TEMP/gta8" >> "$GITHUB_ENV"
+          echo "Runner has $(nproc) CPUs, $((ram / 1024 / 1024)) GiB RAM and $((disk / 1073741824)) GiB free." | tee -a "$GITHUB_STEP_SUMMARY"
+          df -h "$RUNNER_TEMP" "$GITHUB_WORKSPACE"
+      - name: Install isolated input readers
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/readers"
+          "$RUNNER_TEMP/readers/bin/pip" install --only-binary=:all: \
+            brotli==1.2.1 dissect.extfs==3.15 dissect.cstruct==4.7 dissect.util==3.24
+          bash -n scripts/prepare-source.sh
+          bash -n scripts/build.sh
+      - name: Check the upstream OTA and extract only the declared vendor files
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/readers/bin/python" scripts/prepare.py "$BASE"
+          echo '### Input report' >> "$GITHUB_STEP_SUMMARY"
+          echo '~~~json' >> "$GITHUB_STEP_SUMMARY"
+          cat "$BASE/inputs.json" >> "$GITHUB_STEP_SUMMARY"
+          echo '~~~' >> "$GITHUB_STEP_SUMMARY"
+      - name: Resolve Android sources and generate gta8 vendor makefiles
+        run: |
+          set -euo pipefail
+          bash scripts/prepare-source.sh "$BASE"
+          echo "Prepared vendor makefiles. Manifest has $(wc -l < "$BASE/projects.txt") projects." >> "$GITHUB_STEP_SUMMARY"
+      - name: Stop before the full Android sync if the disk budget is unavailable
+        id: capacity
+        run: |
+          set -euo pipefail
+          free=$(df -B1 --output=avail "$BASE" | tail -1)
+          budget=$(jq -er .storage_budget_bytes config/source.json)
+          if (( free < budget )); then
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+            msg="Stopped before full sync. Free $((free / 1073741824)) GiB. Configured budget $((budget / 1000000000)) GB based on LineageOS guidance. No ROM was built."
+            echo "### $msg" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::$msg"
+            exit 78
+          fi
+          echo 'ready=true' >> "$GITHUB_OUTPUT"
+      - name: Install Android host dependencies
+        if: steps.capacity.outputs.ready == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends bc bison build-essential ccache curl flex \
+            g++-multilib gcc-multilib git git-lfs gnupg gperf imagemagick lib32readline-dev \
+            lib32z1-dev libelf-dev liblz4-tool libncurses-dev libsdl1.2-dev libssl-dev \
+            libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools \
+            xsltproc zip zlib1g-dev
+      - name: Sync and compile the Android 17 OTA
+        if: steps.capacity.outputs.ready == 'true'
+        id: build
+        run: bash scripts/build.sh "$BASE"
+      - name: Store only a verified new OTA without an outer ZIP
+        if: success() && steps.build.outputs.rom != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          archive: false
+          path: ${{ steps.build.outputs.rom }}
+          if-no-files-found: error
+          retention-days: 1
