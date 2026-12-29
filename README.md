@@ -16,6 +16,16 @@ No tablet backups, account credentials or signing keys belong here. This reposit
 - [Build from source](.github/workflows/build.yml) runs on manual dispatch from `main` on the standard public Ubuntu runner. The workflow uses read-only repository permissions. The compiler never runs on the developer PC.
 - The workflow stops with a failed capacity check if the full sync does not fit the selected budget. This intentionally produces **no ROM artifact**. The 400 GB budget follows [LineageOS build guidance for recent branches](https://lineageos.github.io/lineage_wiki/devices/b0s/build/). It is a planning allowance, not a measured lower bound for gta8. The same guide recommends 64 GB RAM. GitHub limits [hosted jobs](https://docs.github.com/en/actions/reference/limits) to six hours. Rerunning on the same class of runner will usually have the same limitation.
 
+## Storage experiments
+
+[Measure Android 17 input sizes](.github/workflows/measure.yml) is a separate, manual benchmark on a standard Ubuntu runner. It measures one project at a time using allocated bytes for Git metadata, the checked-out files and a separate read-only SquashFS image compressed with Zstd. Temporary copies are discarded after each project.
+
+- The [full profile](https://github.com/TKieen/lineage24-gta8/actions/runs/52521239488) measured seven repositories. The initial Clang transfer exceeded the per-command time budget, so that run is marked incomplete.
+- The [Linux profile](https://github.com/TKieen/lineage24-gta8/actions/runs/52524076592) measured all four selected checkouts. For the same commits of build-tools, Rust and JDK 21, allocated Git and file space fell from 11.62 GiB to 4.41 GiB. Clang is excluded from that comparison.
+- Taking the four Linux measurements plus the four other original checkouts gives 26.89 GiB for Git plus files, or 8.96 GiB for the read-only images alone. These are sums over eight input projects. They exclude intermediate build outputs, scratch space and packaging. The images have not been mounted or used to compile Android.
+
+The next research target is an OTA dependency graph for gta8. [AOSStudio's staged build](https://github.com/aosstudio/avd/actions/runs/51070080423) demonstrates a possible approach for an Android 17 emulator. Its graph, kernel, partitions and final package are unsuitable for a physical Galaxy Tab A8. The full ROM workflow retains its original capacity policy.
+
 ## Input provenance
 
 [Source pins](config/source.json) cover the manifest, device configuration, extraction utilities, vendor configuration, kernel and published base ZIP. Android platform projects may still follow their manifest branches. A successful full sync records the resolved revisions on the runner. A byte-for-byte reproduction of the upstream release is not promised.
