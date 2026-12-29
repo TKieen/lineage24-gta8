@@ -1,6 +1,12 @@
 name: Measure Android 17 input sizes
 on:
   workflow_dispatch:
+    inputs:
+      profile:
+        description: Toolchain checkout profile
+        type: choice
+        options: [linux, full]
+        default: linux
 
 permissions:
   contents: read
@@ -28,4 +34,5 @@ jobs:
       - name: Compare Git objects, worktree and compressed files
         env:
           GIT_TERMINAL_PROMPT: "0"
+          SAMPLE_PROFILE: ${{ inputs.profile }}
         run: python3 -B scripts/measure.py

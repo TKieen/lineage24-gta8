@@ -17,6 +17,18 @@ TEMP = Path(os.environ["RUNNER_TEMP"])
 START = time.monotonic()
 DEADLINE = START + 22 * 60
 MIN_FREE = 8 * GIB
+PROFILE = os.environ.get("SAMPLE_PROFILE", "linux")
+# The cp2a release selects r584948b. Stable llvm-binutils symlinks also use r584948.
+# This measures candidate inputs, not buildability or a complete dependency closure.
+REDUCED = {
+    "prebuilts/clang/host/linux-x86": [
+        "clang-r584948b", "clang-r584948", "clang-stable", "llvm-binutils-stable",
+        "soong", "embedded-sysroots", "profiles", "mlgo-models"
+    ],
+    "prebuilts/rust-toolchain/linux-x86": ["1.93.1", "stable"],
+    "prebuilts/jdk/jdk21": ["linux-x86"],
+    "prebuilts/build-tools": ["common", "linux-x86", "linux_musl-x86", "path", "sysroots"],
+}
 SAMPLE = [
     "prebuilts/build-tools", "prebuilts/go/linux-x86",
     "prebuilts/clang/host/linux-x86", "prebuilts/sdk",
@@ -71,12 +83,23 @@ def describe(path, node, tag):
     with tempfile.TemporaryDirectory(dir=TEMP, prefix="gta8-input-") as stage:
         checkout = Path(stage) / "tree"
         sqfs = Path(stage) / "sample.sqfs"
+        includes = REDUCED.get(path, []) if PROFILE == "linux" else []
+        extra = ["--filter=blob:none"] if includes else []
         bounded(["git", "-c", "http.version=HTTP/1.1", "-c", "pack.threads=2",
-                 "clone", "--depth=1", "--single-branch", "--no-checkout", "--no-tags",
-                 "-b", tag.removeprefix("refs/tags/"), url, str(checkout)])
+                 "clone", *extra, "--depth=1", "--single-branch", "--no-checkout", "--no-tags",
+                 "-b", tag.removeprefix("refs/tags/"), url, str(checkout)], seconds=720)
         commit = subprocess.check_output(["git", "-C", checkout, "rev-parse", "HEAD"], text=True).strip()
         print("Git commit", path, commit, flush=True)
-        bounded(["git", "-C", checkout, "checkout", "-q", "--detach", "HEAD"])
+        if includes:
+            bounded(["git", "-C", checkout, "config", "http.version", "HTTP/1.1"])
+            # Set sparse patterns before the first checkout to avoid materializing other versions.
+            bounded(["git", "-C", checkout, "config", "core.sparseCheckout", "true"])
+            bounded(["git", "-C", checkout, "config", "core.sparseCheckoutCone", "true"])
+            patterns = ["/*", "!/*/"] + ["/" + folder + "/" for folder in includes]
+            (checkout / ".git/info/sparse-checkout").write_text("\n".join(patterns) + "\n")
+        bounded(["git", "-C", checkout, "checkout", "-q", "--detach", "HEAD"], seconds=720)
+        if includes and not (checkout / includes[0]).is_dir():
+            raise RuntimeError("Selected version missing")
         git = usage(checkout / ".git")
         tree = usage(checkout, True)
         if tree > free() - MIN_FREE:
@@ -89,7 +112,7 @@ def describe(path, node, tag):
                  "-b", "256K", "-e", ".git"])
         compressed = usage(sqfs)
         elapsed = round(time.monotonic() - start)
-        print("MEASURED", json.dumps(dict(path=path, commit=commit, git=git, tree=tree,
+        print("MEASURED", json.dumps(dict(path=path, commit=commit, profile=PROFILE, git=git, tree=tree,
                                          squashfs=compressed, seconds=elapsed)), flush=True)
         return git, tree, compressed, elapsed
 
@@ -101,14 +124,15 @@ def measure():
     tag = manifest.find("remote[@name='aosp']").get("revision")
     if tag != "refs/tags/android-17.0.0_r1":
         raise ValueError("Unexpected AOSP release")
-    report("### Size study of selected Android 17 inputs")
+    selection = list(REDUCED) if PROFILE == "linux" else SAMPLE
+    report(f"### Size study of selected Android 17 inputs ({PROFILE})")
     report(f"Fresh scratch space: {free()/GIB:.2f} GiB. Temporary checkouts are removed one at a time.")
     report("The final column uses a read-only SquashFS image with Zstd level 2. No image is mounted or uploaded.\n")
     report("|Path|Git depth 1 (GiB)|Files (GiB)|SquashFS (GiB)|")
     report("|---|---:|---:|---:|")
     results = []
     failures = []
-    for name in SAMPLE:
+    for name in selection:
         if time.monotonic() > DEADLINE or free() < MIN_FREE:
             break
         try:
@@ -122,10 +146,10 @@ def measure():
             if len(failures) >= 3:
                 break
     git, tree, sqfs = (sum(row[i] for row in results) for i in range(3))
-    report(f"|**Total for {len(results)}/{len(SAMPLE)}**|{git/GIB:.3f}|{tree/GIB:.3f}|{sqfs/GIB:.3f}|")
+    report(f"|**Total for {len(results)}/{len(selection)}**|{git/GIB:.3f}|{tree/GIB:.3f}|{sqfs/GIB:.3f}|")
     report(f"\nGit plus files: {(git+tree)/GIB:.3f} GiB. Elapsed: {time.monotonic()-START:.0f} seconds.")
     report("Excluded projects, generated files, compiler intermediates and OTA packaging are outside these totals.")
-    if len(results) != len(SAMPLE):
+    if len(results) != len(selection):
         raise SystemExit("Incomplete sample. See the rows that finished.")
 
 
