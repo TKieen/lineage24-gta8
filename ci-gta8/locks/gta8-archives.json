@@ -1,0 +1,80 @@
+{
+  "bootable/deprecated-ota": {
+    "tree": "35528ca24d0cfec5a42ca906b466a8ef95c3eb2c"
+  },
+  "bootable/libbootloader": {
+    "tree": "d7b4bd3e236277bfb6dd0d6eca635a94e24f9899"
+  },
+  "external/aac": {
+    "tree": "97d5982c91bf29aef17045093f1796e80af09d20"
+  },
+  "external/bc": {
+    "tree": "fdc213466ee979ddcd6a4e925d2d006cd5bbcc5a"
+  },
+  "external/dng_sdk": {
+    "tree": "243a5af8be5a655f2bf0bf5a4ec8a326eaeca8f8"
+  },
+  "external/libmnl": {
+    "tree": "7a0cc0baedb1116fd8301ffe3146a3eed28c3ffd"
+  },
+  "external/libnetfilter_conntrack": {
+    "tree": "5ba0ad3e2294172f628c5a7e57420917ea987469"
+  },
+  "external/libnfnetlink": {
+    "tree": "3c2f385975bc0411738fcebf86d18bd14b088b2f"
+  },
+  "external/newfs_msdos": {
+    "tree": "46b4d3c7aa256bb48852f25f7fe49f6929ed4b8d"
+  },
+  "external/python/asn1crypto": {
+    "tree": "c57576f1ad75ba41374200ba3351da4302e73749"
+  },
+  "external/python/fdt": {
+    "tree": "5acf84146c998286905e454a7ab84bab317665de"
+  },
+  "external/python/pyasn1": {
+    "tree": "b6e5828e71156e2a9426e91087d1caf9382a8f10"
+  },
+  "external/python/pyasn1-modules": {
+    "tree": "7c206aae53b1a021aacd7b72ed8e54fce715acf4"
+  },
+  "external/python/rsa": {
+    "tree": "224c19d9f47f064b3bb0a7d3ef68303605bec3ef"
+  },
+  "external/squashfs-tools": {
+    "tree": "50b83eff1b4fb667b73dbc82421a2400c8eb4bec"
+  },
+  "external/tinycompress": {
+    "tree": "c7c4699801c1d01ba0ffa9bce7a3f3d8b41d369e"
+  },
+  "hardware/lineage/compat": {
+    "tree": "1a0dca3fc6c39899be401a8cceae46ccc0accfc6"
+  },
+  "packages/modules/GenericBootstrappingArchitecture": {
+    "tree": "5a6b218e16e1127699120629747047343bc161fd"
+  },
+  "packages/modules/ImsMedia": {
+    "tree": "f379924b2b2cef4f63bac8dfed307e0bae8f457c"
+  },
+  "packages/resources/devicesettings": {
+    "tree": "071b9915db923a770b87e4b413b4932f1369bc03"
+  },
+  "packages/services/Iwlan": {
+    "tree": "317ee02fa50d418bece6f1fe3b4eacb54466a329"
+  },
+  "packages/services/QualifiedNetworksService": {
+    "tree": "487208102f90db4c1e12b0b55ad929cc00ba031f"
+  },
+  "system/libueventd-rs": {
+    "tree": "b0f3707ae77686bb7d363320fabe0175a4f13599"
+  },
+  "system/libufdt": {
+    "tree": "27d862b938af63adf9ea07141fef79e49a5647b3"
+  },
+  "system/teeui": {
+    "tree": "f8895a33685eb26a65a302ebb9f1cc0907348b73"
+  },
+  "system/usb_info_tools": {
+    "tree": "8a13ba8cc8b12933e7752eaed27aadf3114c08f3"
+  }
+}

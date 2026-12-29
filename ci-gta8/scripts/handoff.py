@@ -1,0 +1,271 @@
+#!/usr/bin/env python3
+"""One-run Android CI artifact handoff. No repository writes or persistent cache."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import shutil
+import signal
+import subprocess
+import tempfile
+import time
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+from zipfile import ZipFile
+
+ROOT = Path(__file__).resolve().parents[1]
+STATE = ROOT / "out/split/arm64-v8a"
+PLAN = STATE / "plan"
+TREE = STATE / "work/soong-avd-probe"
+SHARE = STATE / "handoff"
+OTA = "lineage_gta8-ota.zip"
+CHUNK = 2**20
+RESERVE = 8 * 2**30
+STAGE = re.compile(r"[a-z0-9][a-z0-9_-]{0,95}\Z")
+DIGEST = re.compile(r"[0-9a-f]{64}\Z")
+KEYS = (".jks", ".keystore", ".pfx", ".pk8", ".p12", ".key", ".key.pem", ".priv", ".private")
+
+
+def check(condition, msg):
+    if not condition:
+        raise ValueError(msg)
+
+
+def path_ok(name):
+    parsed = PurePosixPath(name)
+    check(bool(parsed.parts) and not parsed.is_absolute() and ".." not in parsed.parts
+          and not re.search(r"[\x00-\x1f]", name), "Unsafe handoff member")
+    check(not name.lower().endswith(KEYS), "Refusing signing material in stage outputs")
+    return name
+
+
+def run_info():
+    repo = os.environ["GITHUB_REPOSITORY"]
+    run = os.environ["GITHUB_RUN_ID"]
+    commit = os.environ["GITHUB_SHA"]
+    attempt = os.environ["GITHUB_RUN_ATTEMPT"]
+    check(re.fullmatch(r"[\w.-]+/[\w.-]+", repo) and run.isdecimal() and attempt.isdecimal()
+          and re.fullmatch(r"[0-9a-f]{40}", commit), "Bad run identity")
+    check(os.environ["GITHUB_REF"] == "refs/heads/main" and
+          os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch", "Manual main run required")
+    return dict(repo=repo, run=run, commit=commit, attempt=int(attempt), product="lineage_gta8")
+
+
+def summary(value):
+    print(value, flush=True)
+    if filename := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(filename, "a") as f:
+            print(value, file=f)
+
+
+def output(k, value):
+    check("\n" not in value and "\r" not in value, "Bad output value")
+    with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+        print(f"{k}={value}", file=f)
+
+
+def room(n=0):
+    check(shutil.disk_usage(STATE).free > n + RESERVE, "8 GiB reserve reached during handoff")
+
+
+def sha(f):
+    return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def filename(stage):
+    return OTA if stage == 'image' else f'{stage}.tar.zst'
+
+
+def seal(stage):
+    """Only the tightly scoped upload directory is passed to upload-artifact."""
+    check(STAGE.fullmatch(stage), "Invalid stage")
+    item = STATE / filename(stage)
+    check(item.is_file() and not item.is_symlink() and item.stat().st_size > 0, "Missing stage file")
+    with item.open("rb") as f:
+        digest = sha(f)
+    plan = digest if stage == 'plan' else os.environ["GTA8_PLAN_SHA256"]
+    check(DIGEST.fullmatch(plan), "Plan digest missing")
+    data = dict(**run_info(), stage=stage, file=item.name, bytes=item.stat().st_size,
+                sha256=digest, plan=plan)
+    SHARE.mkdir()
+    item.replace(SHARE / item.name)
+    (SHARE / "receipt.json").write_text(json.dumps(data, sort_keys=True) + "\n")
+    if stage == "plan":
+        output("digest", digest)
+    summary(f"Export {stage}: {data['bytes']:,} bytes. SHA-256 {digest}")
+
+
+def github(path):
+    # Add an unredirected header only for requests to api.github.com.
+    # The single-use HTTPS artifact redirect must not get the repository token.
+    req = Request("https://api.github.com/repos/" + run_info()["repo"] + "/actions/" + path)
+    req.add_unredirected_header("Authorization", "Bearer " + os.environ["GH_TOKEN"])
+    req.add_header("Accept", "application/vnd.github+json")
+    return urlopen(req, timeout=180)
+
+
+def inventory():
+    here = run_info()
+    rows = {}
+    for page in range(1, 21):
+        path = f"runs/{here['run']}/artifacts?per_page=100&page={page}"
+        with github(path) as res:
+            batch = json.load(res)["artifacts"]
+        for artifact in batch:
+            m = re.fullmatch(r"gta8-([a-z0-9][a-z0-9_-]{0,95})-try([0-9]+)", artifact["name"])
+            if not m or artifact.get("expired"):
+                continue
+            stage, att = m.group(1), int(m.group(2))
+            if att > here["attempt"] or (stage in rows and att < rows[stage][0]):
+                continue
+            wr = artifact.get("workflow_run")
+            if wr:
+                check(str(wr["id"]) == here["run"] and wr["head_sha"] == here["commit"],
+                      "Foreign artifact")
+            rows[stage] = att, artifact
+        if len(batch) < 100:
+            break
+    return rows
+
+
+def get_artifact(row, dest):
+    att, entry = row
+    artifact_id = int(entry["id"])
+    n = int(entry["size_in_bytes"])
+    expected = entry["digest"].removeprefix("sha256:")
+    check(n > 0 and DIGEST.fullmatch(expected), "Invalid artifact metadata")
+    room(n)
+    acc = hashlib.sha256()
+    with github(f"artifacts/{artifact_id}/zip") as reply, dest.open("wb") as f:
+        check(reply.url.startswith("https://"), "Expected HTTPS artifact")
+        while chunk := reply.read(CHUNK):
+            f.write(chunk)
+            acc.update(chunk)
+            check(f.tell() <= n, "Artifact exceeds declared size")
+    check(dest.stat().st_size == n and acc.hexdigest() == expected, "Artifact SHA-256 mismatch")
+    return att
+
+
+def stream_tar(stream, target, allow):
+    """Read one verified zstd tar from a ZIP. Extract only the graph-selected paths."""
+    target.mkdir(parents=True, exist_ok=True)
+    cmd = ["tar", "--extract", "--zstd", "--no-same-owner", "--no-same-permissions",
+           "--file=-", "--directory", str(target)]
+    with tempfile.TemporaryDirectory(dir=STATE) as td:
+        if allow is not None:
+            if not allow:
+                return
+            selection = Path(td) / "files"
+            with selection.open("xb") as f:
+                for name in allow:
+                    f.write(os.fsencode(path_ok(name)) + b"\0")
+            cmd += ["--no-recursion", "--null", "--verbatim-files-from", "--files-from", str(selection)]
+        # The plan is an allowlisted archive from this same run and SHA; never restore on another run.
+        with subprocess.Popen(cmd, stdin=subprocess.PIPE, start_new_session=True) as p:
+            try:
+                count = 0
+                while block := stream.read(CHUNK):
+                    if count % 8 == 0:
+                        room()
+                    p.stdin.write(block)
+                    count += 1
+                p.stdin.close()
+                check(p.wait() == 0, "Parent unpack failed")
+                room()
+            except BaseException:
+                if p.poll() is None:
+                    os.killpg(p.pid, signal.SIGTERM)
+                raise
+
+
+def restore_one(stage, row, plan_digest, allow):
+    check(STAGE.fullmatch(stage), "Bad dependency")
+    here = run_info()
+    with tempfile.TemporaryDirectory(dir=STATE) as td:
+        local = Path(td) / "parent.zip"
+        for attempt in range(4):
+            try:
+                source_attempt = get_artifact(row, local)
+                break
+            except (HTTPError, URLError, TimeoutError) as err:
+                if attempt == 3:
+                    raise RuntimeError(f"Could not read '{stage}' artifact ({type(err).__name__})") from None
+                time.sleep(5 * (attempt + 1))
+        with ZipFile(local) as z:
+            member = filename(stage)
+            check(sorted(z.namelist()) == sorted([member, "receipt.json"]), "Unexpected artifact members")
+            check(z.getinfo("receipt.json").file_size <= 4096, "Bad receipt size")
+            proof = json.loads(z.read("receipt.json"))
+            check(proof["plan"] == plan_digest, "Parent was built from a different plan")
+            check(proof["bytes"] == z.getinfo(member).file_size > 0, "Stage length mismatch")
+            check(0 < source_attempt <= here["attempt"], "Invalid run attempt")
+            here["attempt"] = source_attempt
+            check(all(proof[k] == v for k, v in here.items()), "Wrong workflow ID or commit")
+            check(proof["stage"] == stage and proof["file"] == member, "Wrong stage")
+            with z.open(member) as f:
+                digest = sha(f)
+            check(digest == proof["sha256"], "Payload SHA-256 mismatch")
+            if stage == "plan":
+                check(digest == plan_digest, "The downloaded plan does not match plan job output")
+            if stage == "image":
+                room(proof["bytes"])
+                with z.open(member) as f, (STATE / member).open("xb") as dest:
+                    shutil.copyfileobj(f, dest, CHUNK)
+            else:
+                with z.open(member) as f:
+                    stream_tar(f, PLAN if stage == "plan" else TREE, allow)
+        summary(f"Restored {stage} from attempt {source_attempt}: {proof['bytes']:,} bytes. SHA-256 verified.")
+
+
+def restore(stage):
+    """Only the runner's host reads Actions artifacts; no token enters the build container."""
+    STATE.mkdir(parents=True, exist_ok=True)
+    room()
+    digest = os.environ["GTA8_PLAN_SHA256"]
+    check(DIGEST.fullmatch(digest) and STAGE.fullmatch(stage), "Bad plan SHA-256 or stage name")
+    catalog = {}
+    def get(name):
+        nonlocal catalog
+        for attempt in range(4):
+            if name in catalog:
+                return catalog[name]
+            if attempt:
+                time.sleep(5 * attempt)
+            try:
+                catalog = inventory()
+            except (HTTPError, URLError, TimeoutError) as err:
+                if attempt == 3:
+                    raise RuntimeError(f"Cannot list this run's artifacts ({type(err).__name__})") from None
+        if name not in catalog:
+            raise RuntimeError(f"Missing or expired dependency {name}. Start a fresh workflow run.")
+        return catalog[name]
+
+    if stage == "verify":
+        restore_one("image", get("image"), digest, None)
+        return
+    restore_one("plan", get("plan"), digest, None)
+    plan = json.loads((PLAN / "plan.json").read_text())
+    check(plan["abi"] == "arm64-v8a", "Not an arm64-v8a plan")
+    parents = plan["stages"][stage]["parents"]
+    for parent, paths in parents.items():
+        check(parent not in ("plan", "image", "verify") and parent != stage, "Invalid parent stage")
+        check(parent in plan["stages"], "Unknown parent")
+        check(set(paths).issubset(plan["stages"][parent]["exports"]), "Dependency is not exported")
+        if paths:
+            restore_one(parent, get(parent), digest, paths)
+    (STATE / "restored.json").write_text(json.dumps({"stage": stage, "plan": digest}))
+    summary(f"Ready for {stage}. Free space {shutil.disk_usage(STATE).free / 2**30:.2f} GiB.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=("seal", "restore"))
+    parser.add_argument("stage")
+    args = parser.parse_args()
+    run_info()
+    if args.command == "restore":
+        restore(args.stage)
+    else:
+        seal(args.stage)

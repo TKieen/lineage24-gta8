@@ -51,11 +51,11 @@ def prepare(base, out):
         elif path.is_file():
             path.unlink()
     makefile = tree / "lineage_gta8.mk"
-    with makefile.open("a") as f:
-        f.write("\n# The tablet ships its Unisoc power service.\n"
-                "PRODUCT_SOURCE_ROOT_DIRS += -hardware/lineage/interfaces/power-libperfmgr\n")
+    edit(tree / "device.mk", "PRODUCT_BUILD_VBMETA_IMAGE := false", "PRODUCT_BUILD_VBMETA_IMAGE := true")
+    edit(makefile, "TARGET_OTA_ASSERT_DEVICE := gta8,gta8tur,gta8wifi", "TARGET_OTA_ASSERT_DEVICE := gta8")
     board = (tree / "BoardConfig.mk").read_text()
     check("BOARD_AVB_ENABLE := true" in board and "AB_OTA_UPDATER := false" in board, "Expected AVB and block OTA")
+    check("PRODUCT_BUILD_VBMETA_IMAGE := true" in (tree / "device.mk").read_text(), "Missing Android vbmeta target")
     hook = tree / "releasetools.py"
     old = hook.read_text()
     check("FullOTA_InstallBegin" in old and "FullOTA_InstallEnd" in old, "Missing OTA hooks")

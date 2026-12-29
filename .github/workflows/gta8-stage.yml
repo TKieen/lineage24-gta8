@@ -1,0 +1,151 @@
+# SPDX-License-Identifier: Apache-2.0
+# Adapted from AOSStudio avd ed845b74304e8b01f7cf38704cd9f2ed25305cd3.
+name: Build one gta8 stage
+on:
+  workflow_call:
+    inputs:
+      stage:
+        type: string
+        required: true
+      plan_digest:
+        type: string
+        default: ''
+    outputs:
+      matrices:
+        value: ${{ jobs.stage.outputs.matrices }}
+      plan_digest:
+        value: ${{ jobs.stage.outputs.plan_digest }}
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  empty:
+    if: inputs.stage == 'empty-wave'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 2
+    steps:
+      - run: echo 'The plan has no tasks for this wave.'
+
+  stage:
+    if: inputs.stage != 'empty-wave' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    name: ${{ inputs.stage }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 350
+    defaults:
+      run:
+        working-directory: ci-gta8
+        shell: bash
+    outputs:
+      matrices: ${{ steps.matrices.outputs.matrices }}
+      plan_digest: ${{ steps.seal.outputs.digest }}
+    env:
+      STAGE: ${{ inputs.stage }}
+      GTA8_PLAN_SHA256: ${{ inputs.plan_digest }}
+      AVD_ABI: arm64-v8a
+      SPLIT_DIR: out/split/arm64-v8a
+      BUILD_JOBS: '4'
+      PYTHONPATH: build-common/python
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.14'
+      - name: Show workspace and validate stage
+        run: |
+          set -euo pipefail
+          [[ "$STAGE" =~ ^[a-z0-9][a-z0-9_-]{0,95}$ ]]
+          mkdir -p "$SPLIT_DIR"
+          echo "### Stage $STAGE" >> "$GITHUB_STEP_SUMMARY"
+          echo "Free at start $(df --output=avail -BG "$SPLIT_DIR" | tail -1), $(nproc) CPUs." >> "$GITHUB_STEP_SUMMARY"
+          df -h "$SPLIT_DIR"
+          free -h
+
+      - name: Restore this run's verified dependencies one at a time
+        if: inputs.stage != 'plan'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -I scripts/handoff.py restore "$STAGE"
+
+      - name: Prepare pinned X205 hardware inputs on this runner
+        if: inputs.stage != 'verify'
+        run: env -u GH_TOKEN -u GITHUB_TOKEN -u GITHUB_OUTPUT -u GITHUB_REPOSITORY bash ci/prepare-device.sh
+
+      - name: Fetch locked planning inputs without publishing a cache
+        if: inputs.stage == 'plan'
+        run: |
+          env -u GH_TOKEN -u GITHUB_TOKEN -u GITHUB_OUTPUT -u GITHUB_REPOSITORY \
+            python scripts/measure.py --stage inputs --disk "$SPLIT_DIR" --min-free-gib 8 \
+              --report "$SPLIT_DIR/input-disk.jsonl" -- python scripts/stage.py inputs plan
+
+      - name: Run the build in the Debian environment
+        if: inputs.stage != 'verify'
+        run: |
+          set -euo pipefail
+          if [[ "$STAGE" == plan ]]; then
+            # Use runner-local swap only, removed automatically when the VM ends.
+            test "$(df -B1 --output=avail "$SPLIT_DIR" | tail -1)" -gt 17179869184
+            swap_file=$(mktemp "$RUNNER_TEMP/gta8-plan-swap.XXXXXXXX")
+            fallocate -l 8G "$swap_file"
+            sudo mkswap "$swap_file"
+            sudo swapon "$swap_file"
+          fi
+          env -u GH_TOKEN -u GITHUB_TOKEN -u GITHUB_OUTPUT -u GITHUB_REPOSITORY \
+            bash ci/run-debian.sh build python3 scripts/measure.py \
+              --stage "$STAGE" --disk "$SPLIT_DIR" --min-free-gib 8 --report "$SPLIT_DIR/disk.jsonl" \
+              -- python3 scripts/stage.py build "$STAGE"
+
+      - name: Verify the full block OTA, kernel, LTE checks and signer consistency
+        if: inputs.stage == 'image' || inputs.stage == 'verify'
+        run: |
+          set -euo pipefail
+          python ../scripts/verify_ota.py "$SPLIT_DIR/lineage_gta8-ota.zip" | tee "$SPLIT_DIR/check.json"
+          test "$(jq -r .kind "$SPLIT_DIR/check.json")" = source-build
+          echo "Full OTA SHA-256 $(jq -r .sha256 "$SPLIT_DIR/check.json")" >> "$GITHUB_STEP_SUMMARY"
+          echo 'Static checks only. Device boot, recovery trust and firmware compatibility are untested.' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set build matrices
+        id: matrices
+        if: inputs.stage == 'plan'
+        run: python scripts/stage.py matrices plan
+
+      - name: Bind output to this commit, run and plan
+        if: inputs.stage != 'verify'
+        id: seal
+        run: python -I scripts/handoff.py seal "$STAGE"
+
+      - name: Stage a short-lived build dependency
+        if: inputs.stage != 'verify'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: gta8-${{ inputs.stage }}-try${{ github.run_attempt }}
+          path: ci-gta8/out/split/arm64-v8a/handoff/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+      - name: Upload the verified ROM ZIP without a wrapper archive
+        if: inputs.stage == 'verify'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          archive: false
+          path: ci-gta8/out/split/arm64-v8a/lineage_gta8-ota.zip
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+      - name: Report stage resource usage
+        if: always()
+        run: |
+          for report in "$SPLIT_DIR/input-disk.jsonl" "$SPLIT_DIR/disk.jsonl"; do
+            if [[ -s "$report" ]]; then
+              jq -c 'select(.event != "sample")' "$report"
+              jq -r 'select(.event == "finish") | "Minimum free \(.min_available_bytes / 1073741824) GiB in \(.stage)."' "$report" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+          df -h .

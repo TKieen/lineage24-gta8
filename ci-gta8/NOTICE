@@ -1,0 +1,15 @@
+LineageOS 24 for SM-X205, split build adaptation.
+
+This directory adapts AOSStudio's Apache-2.0 AVD scripts, patches, manifests, and build helpers.
+https://github.com/aosstudio/avd/tree/ed845b74304e8b01f7cf38704cd9f2ed25305cd3
+https://github.com/aosstudio/build-common/tree/8a99c899f6b462b3313134fc7d9c40b9b5bf88a5
+See LICENSE and build-common/LICENSE. Third-party notices accompany their respective files.
+
+Changes for this build include a physical tablet target, additional pinned Android source
+archives, real LTE kernel and vendor inputs, an OTA dependency graph, standard AVB
+metadata, SM-X205-only installation checks, no emulator additions, and temporary
+GitHub Actions artifacts in place of a shared draft-release cache.
+
+The Android device tree and its original build instructions are from ismail-demirbas:
+https://github.com/ismail-demirbas/android_device_samsung_gta8common/tree/b87364e65c59a5f846eac25dc24a091c87d73719
+The project is unofficial. No endorsement by Samsung, LineageOS or AOSStudio is implied.

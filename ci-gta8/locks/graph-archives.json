@@ -1,0 +1,74 @@
+{
+  "external/androidx-graphics-core": {
+    "repository": "platform/frameworks/support",
+    "commit": "f151c2908819a969f6a44ba4940c65b661a721c9",
+    "subtree": "graphics/graphics-core/src/main/cpp",
+    "sha256": "94780204e06a8e6f5b789b439d97e7d88114f0953148a78f6502b36f617b4e4d",
+    "tree": "6edd0b73e5dc04cff81c8a30b1d204d9e075aa34"
+  },
+  "cts/libs/json": {"sha256": "c0a330b82c36d2b5bf32fabc670779194c7f61af9c7f3baa583818a9f4f15146", "tree": "edb71a137a90b6299f7622ff3742b702fcd66406"},
+  "external/androidx-appsearch": {
+    "repository": "platform/frameworks/support",
+    "commit": "c034924de5f374cf7ed44c04e5ece6fc73516e26",
+    "subtree": "appsearch/appsearch",
+    "sha256": "08b0f0b6878f67916f6c10150c34753d67e91ad34487885508284b26d67698dd",
+    "tree": "17b2e72e76fe55991d0fbc07dbdfe98a05e5e897"
+  },
+  "external/androidx-interpolator": {
+    "repository": "platform/frameworks/support",
+    "commit": "7538c6d99eec74c0a84f2860486af6887a750fed",
+    "subtree": "interpolator/interpolator",
+    "sha256": "f09c1c84104f461076af9a2cb62e59c9236bcc2549a241e37ff71cf2274ec5ef",
+    "tree": "2eea69702006ce32a9832cc5f8f1b7fe7b7143c6"
+  },
+  "external/androidx-recyclerview": {
+    "repository": "platform/frameworks/support",
+    "commit": "7538c6d99eec74c0a84f2860486af6887a750fed",
+    "subtree": "recyclerview/recyclerview",
+    "sha256": "e6d156fe1735b39ba0042b6a84612b768c5e43fe10d820c98891d7cbdc6ed795",
+    "tree": "2976203c9b9f3225b92a7b5ed05bbbc86d3f5e73"
+  },
+  "external/androidx-slice": {
+    "repository": "platform/frameworks/support",
+    "commit": "4aa409d104231ea63ba917270cd1b2c3dd747353",
+    "subtree": "slice",
+    "sha256": "123c1d9435ee2e9d0adc2e77561a6906adb0509373d351c1e66ade2867e236d4",
+    "tree": "4b41775b2e9c31d4e71009d14c3eb45bc2760893"
+  },
+  "external/androidx-slice/versionedparcelable-compiler": {
+    "repository": "platform/frameworks/support",
+    "commit": "4aa409d104231ea63ba917270cd1b2c3dd747353",
+    "subtree": "versionedparcelable/versionedparcelable-compiler",
+    "sha256": "74a01cf8a9c6f8b3504d49cf9c80fc6db6bdcf4f162542ba31c7da0ae440526b",
+    "tree": "ecc41b0ad37752630bcbb5fc82d0cce8bb555407"
+  },
+  "external/androidx-viewpager2": {
+    "repository": "platform/frameworks/support",
+    "commit": "4c3178d8a79df359648d82807f3b00e568f063b5",
+    "subtree": "viewpager2/viewpager2",
+    "sha256": "64a398fc31f177887ca7f2528994d51384b709abfe0a6bd4dd809216f4c1ee15",
+    "tree": "4d110311a6b39821fa3ddf068bc7cb0c5e900048"
+  },
+  "external/emboss": {"sha256": "8800ea1f647a7b040ef4357990a85d60aea27b8c6ce6b172572c56d9fe51cdca", "tree": "81f06fe342962c5f00335fe553882391aa89caf5"},
+  "external/neon_2_sse": {"sha256": "b39d2c65525b6b4885dbd47b88a1843ae5a0aa39cb089391018112ce2cc636d7", "tree": "b74594106b475046ac4ad9c234fd111463760f16"},
+  "packages/modules/Telephony/libs/libphonenumber/repackaged": {
+    "repository": "platform/external/libphonenumber",
+    "commit": "fb8cd8f81390531486d4daaf65b6b473ed29704a",
+    "subtree": "repackaged",
+    "sha256": "ce8b1fdf49172e5f01af358bbf012f72f75e51a3caf9b65a6175dc6366db2551",
+    "tree": "6601f497122c621cc1e1b6e0800f72185f303ae1"
+  },
+  "prebuilts/maven_repo/bumptech": {"sha256": "4a316b0abb8dbba20d82b633d6a82c97fe3946ca2f3ef9bb0178fbb6483c99ec", "tree": "5d789f5ac042dc7c909bc404a830a7bfeccf6843"},
+  "prebuilts/misc/common/androidx-media3": {
+    "sha256": "259eb51d30b7acaee9bc0472d61a17acd00e7fc6c31174333a88ab405ab1e27c",
+    "tree": "35ed795ac56c907127e5b8e4704e8138981f791e"
+  },
+  "prebuilts/ndk/current/sources/cxx-stl/system/include": {"sha256": "cb5a54e24914b7ecfd6f534a6d59f5ee3033fc1f62ea9b02bb8349a80e4a419c", "tree": "d971fd842f48346fe931c02b455a02c79be32093"},
+  "prebuilts/ndk/current/sources/android/cpufeatures": {"sha256": "6ab28ad444ea3ab8d84a41f029d1197c50b6adb90c47f676ed84c6909d46545d", "tree": "91a88b642a76175f244abf49285797379bf15a40"},
+  "external/lfi/disarm": {"abi": "arm64-v8a", "sha256": "e1672fa315a415c4c8dbc5b4342a6e14a7a39c0a21a4016474859998aaf2654c", "tree": "090cb446c29a41e4fcbd49fc69b12b7a51e47f87"},
+  "external/lfi/fadec": {"abi": "arm64-v8a", "sha256": "ae317a9bfbddd0772414c2cc72d2b6821433991b9cdc45e04233091cd9523f24", "tree": "64f9f02a6991e9f984754e50e4a18e21fadc9021"},
+  "external/lfi/lfi-bind": {"abi": "arm64-v8a", "sha256": "790948dd85ee85485b905104f838deb7153cce380da90a468162a37797707a1d", "tree": "83753b2fd3c374aec1b94b40c9f55ed4ef6bd69b"},
+  "external/lfi/lfi-runtime": {"abi": "arm64-v8a", "sha256": "7564a0d4e5c4108ca3509234dfde1d755fd6e02be7fa1269ac19a57d145b57a1", "tree": "f5d8cd791fa06e6c97ad790ace06fd14972a4cd2"},
+  "external/lfi/lfi-verifier": {"abi": "arm64-v8a", "sha256": "efdaf52869f8a4ad56229e6bd7d95ebc663922ec50a1306ee38765d738073773", "tree": "a497de769021a0883b3082850a734be777b152a8"},
+  "system/lfi": {"abi": "arm64-v8a", "sha256": "af5e13c18011e0640cc803e2e0afe325389935cef42d98dcae98e058eed59162", "tree": "e7ce16c43d2e4dca1590152b106a8892213fcc30"}
+}

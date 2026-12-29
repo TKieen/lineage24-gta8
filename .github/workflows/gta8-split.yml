@@ -1,0 +1,150 @@
+# SPDX-License-Identifier: Apache-2.0
+# Adapted from AOSStudio avd ed845b74304e8b01f7cf38704cd9f2ed25305cd3.
+name: Split LineageOS 24 OTA for SM-X205
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: gta8-full-source
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/gta8-stage.yml
+    with:
+      stage: plan
+
+  prepare:
+    needs: plan
+    strategy:
+      fail-fast: true
+      max-parallel: 6
+      matrix:
+        stage: ${{ fromJSON(needs.plan.outputs.matrices)['prepare'] }}
+    uses: ./.github/workflows/gta8-stage.yml
+    with:
+      stage: ${{ matrix.stage }}
+      plan_digest: ${{ needs.plan.outputs.plan_digest }}
+
+  platform:
+    needs: [plan, prepare]
+    strategy:
+      fail-fast: true
+      max-parallel: 6
+      matrix:
+        stage: ${{ fromJSON(needs.plan.outputs.matrices)['platform'] }}
+    uses: ./.github/workflows/gta8-stage.yml
+    with:
+      stage: ${{ matrix.stage }}
+      plan_digest: ${{ needs.plan.outputs.plan_digest }}
+
+  framework-base:
+    needs: [plan, platform]
+    strategy:
+      fail-fast: true
+      max-parallel: 6
+      matrix:
+        stage: ${{ fromJSON(needs.plan.outputs.matrices)['framework-base'] }}
+    uses: ./.github/workflows/gta8-stage.yml
+    with:
+      stage: ${{ matrix.stage }}
+      plan_digest: ${{ needs.plan.outputs.plan_digest }}
+
+  framework-core:
+    needs: [plan, framework-base]
+    strategy:
+      fail-fast: true
+      max-parallel: 6
+      matrix:
+        stage: ${{ fromJSON(needs.plan.outputs.matrices)['framework-core'] }}
+    uses: ./.github/workflows/gta8-stage.yml
+    with:
+      stage: ${{ matrix.stage }}
+      plan_digest: ${{ needs.plan.outputs.plan_digest }}
+
+  framework-core-system:
+    needs: [plan, framework-core]
+    strategy:
+      fail-fast: true
+      max-parallel: 6
+      matrix:
+        stage: ${{ fromJSON(needs.plan.outputs.matrices)['framework-core-system'] }}
+    uses: ./.github/workflows/gta8-stage.yml
+    with:
+      stage: ${{ matrix.stage }}
+      plan_digest: ${{ needs.plan.outputs.plan_digest }}
+
+  framework:
+    needs: [plan, framework-core-system]
+    strategy:
+      fail-fast: true
+      max-parallel: 6
+      matrix:
+        stage: ${{ fromJSON(needs.plan.outputs.matrices)['framework'] }}
+    uses: ./.github/workflows/gta8-stage.yml
+    with:
+      stage: ${{ matrix.stage }}
+      plan_digest: ${{ needs.plan.outputs.plan_digest }}
+
+  framework-products:
+    needs: [plan, framework]
+    strategy:
+      fail-fast: true
+      max-parallel: 6
+      matrix:
+        stage: ${{ fromJSON(needs.plan.outputs.matrices)['framework-products'] }}
+    uses: ./.github/workflows/gta8-stage.yml
+    with:
+      stage: ${{ matrix.stage }}
+      plan_digest: ${{ needs.plan.outputs.plan_digest }}
+
+  components:
+    needs: [plan, framework-products]
+    strategy:
+      fail-fast: true
+      max-parallel: 6
+      matrix:
+        stage: ${{ fromJSON(needs.plan.outputs.matrices)['components'] }}
+    uses: ./.github/workflows/gta8-stage.yml
+    with:
+      stage: ${{ matrix.stage }}
+      plan_digest: ${{ needs.plan.outputs.plan_digest }}
+
+  install:
+    needs: [plan, components]
+    uses: ./.github/workflows/gta8-stage.yml
+    with:
+      stage: install
+      plan_digest: ${{ needs.plan.outputs.plan_digest }}
+
+  partitions:
+    needs: [plan, install]
+    strategy:
+      fail-fast: true
+      max-parallel: 6
+      matrix:
+        stage: ${{ fromJSON(needs.plan.outputs.matrices)['partitions'] }}
+    uses: ./.github/workflows/gta8-stage.yml
+    with:
+      stage: ${{ matrix.stage }}
+      plan_digest: ${{ needs.plan.outputs.plan_digest }}
+
+  image:
+    needs: [plan, partitions]
+    uses: ./.github/workflows/gta8-stage.yml
+    with:
+      stage: image
+      plan_digest: ${{ needs.plan.outputs.plan_digest }}
+
+  verify:
+    needs: [plan, image]
+    uses: ./.github/workflows/gta8-stage.yml
+    with:
+      stage: verify
+      plan_digest: ${{ needs.plan.outputs.plan_digest }}
