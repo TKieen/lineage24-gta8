@@ -6,7 +6,7 @@ import sys
 base = Path(__file__).resolve().parents[1] / "out"
 cache = base / "input-cache"
 allowed = ("source-archives", "plan-archives")
-limit = 8_000_000_000  # one immutable cache, under the 10 GB default allowance
+limit = 7_100_000_000  # Three fixed caches together stay under the 10 GB default allowance.
 
 
 def link(src, dest):
@@ -16,11 +16,13 @@ def link(src, dest):
     os.link(src, dest)
 
 
-def restore():
+def restore(root=cache):
     # The fetcher still checks every selected archive's pinned tree or SHA-256.
     for folder in allowed:
-        for p in sorted((cache / folder).glob("*")):
-            link(p, base / folder / p.name)
+        for p in sorted((root / folder).glob("*")):
+            dest = base / folder / p.name
+            if not dest.exists():
+                link(p, dest)
     print("Restored pinned input candidates. Checksums will be verified.")
 
 
@@ -39,5 +41,25 @@ def collect():
         raise ValueError("Missing source inputs")
 
 
+extra = base / "large-inputs"
+
+
+def extra_inputs():
+    # The first cache holds ~6.58 GB compressed. Keep a single extra key
+    # and cap its total raw files to 2 GB. Include only missing large downloads.
+    n = 0
+    for folder in allowed:
+        for p in sorted((base / folder).glob("*"), key=lambda x: -x.stat().st_size):
+            if (cache / folder / p.name).exists() or not p.is_file():
+                continue
+            if n + p.stat().st_size <= 2_000_000_000:
+                link(p, extra / folder / p.name)
+                n += p.stat().st_size
+    print(f"Selected {n} additional public input bytes")
+    with open(os.environ["GITHUB_OUTPUT"], "a") as stream:
+        print("nonempty=" + str(n > 0).lower(), file=stream)
+
+
 if __name__ == "__main__":
-    {"collect": collect, "restore": restore}[sys.argv[1]]()
+    {"collect": collect, "restore": restore, "extra": extra_inputs,
+     "reuse-extra": lambda: restore(extra)}[sys.argv[1]]()

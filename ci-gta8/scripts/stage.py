@@ -1,4 +1,4 @@
-"""Build one AVD stage and exchange its declared outputs."""
+"""Build one physical SM-X205 stage and exchange its declared outputs."""
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -120,8 +120,15 @@ def source_archives() -> Path:
     directory = OUT / "source-archives"
     groups = [[project.archive for project in projects(lock)] for lock in ARCHIVE_LOCKS]
     groups.append(list(files().values()))
-    for inputs in groups:
-        fetch_group(inputs, directory)
+    # Start uncached downloads concurrently instead of serializing toolchains
+    # and build projects into separate waves. Each input has a locked digest.
+    entries = {}
+    for group in groups:
+        for item in group:
+            if entries.setdefault(item.name, item) != item:
+                raise ValueError("Conflicting source archive names")
+    items = sorted(entries.values(), key=lambda item: (directory / item.name).is_file())
+    fetch_group(items, directory)
     return directory
 
 
@@ -222,12 +229,7 @@ def stage_r8(source: Path) -> None:
     shutil.copyfile(ROOT / "configs/r8.Android.bp", r8 / "Android.bp")
 
 
-def build_environment(
-    stage: str,
-    *,
-    graph_miss: bool = False,
-    support_hit: bool = False,
-) -> dict[str, str]:
+def build_environment(stage: str, *, prepare_tree: bool = False) -> dict[str, str]:
     if HOST_ARCH != "x86_64":
         raise ValueError("Use an x86_64 Linux runner")
     source = STATE / "source"
@@ -248,12 +250,18 @@ def build_environment(
         "GH_TOKEN",
     ):
         env.pop(variable, None)
-    fetch_releases(stage)
-    subprocess.run(
-        ["bash", "scripts/inputs.sh", stage, "--offline"], env=env, check=True
-    )
+    if prepare_tree:
+        fetch_releases(stage)
+        subprocess.run(["bash", "scripts/inputs.sh", stage, "--offline"], env=env, check=True)
     env["AVD_GO"] = str((INPUTS / "go").resolve(strict=True))
-    prepare(source_archives(), source)
+    if stage == "plan":
+        env["AVD_HOST_FRAMEWORK"] = str(SUPPORT / "host-framework")
+    if not prepare_tree:
+        if not (source / TARGET["kernel"]).is_file() or not host_tools.is_dir():
+            raise RuntimeError("Incomplete source preparation")
+        return env
+    # The host inputs step checked every source archive before opening the container.
+    prepare(OUT / "source-archives", source)
     overlay = OUT / "hardware"
     for part in ["device/samsung/gta8", "vendor/samsung/gta8"]:
         if (source / part).exists():
@@ -269,23 +277,15 @@ def build_environment(
     shutil.copyfile(ROOT / "configs/host-openssl.Android.bp", openssl / "Android.bp")
     build_host_tools(source, host_tools, host_path)
     if stage == "plan":
-        env["AVD_HOST_FRAMEWORK"] = str(SUPPORT / "host-framework")
-        if graph_miss:
-            subprocess.run(
-                ["bash", "scripts/build-androidx.sh", source, STATE / "androidx-tools"],
-                env=env,
-                check=True,
-            )
-        if support_hit:
-            restore_support(SUPPORT)
-        else:
-            SUPPORT.mkdir()
-            build_plan_support(env, source, openssl)
+        subprocess.run(
+            ["bash", "scripts/build-androidx.sh", source, STATE / "androidx-tools"],
+            env=env, check=True,
+        )
     return env
 
 
 def build_plan_support(env: dict[str, str], source: Path, openssl: Path) -> None:
-    inputs = plan_inputs()
+    inputs = OUT / "plan-archives"
     commands = (
         (
             "Prepare the host OpenSSL files",
@@ -419,8 +419,7 @@ from handoff import OTA, filename, path_ok, room, summary
 
 
 def save_plan(destination: Path) -> None:
-    env = build_environment("plan", graph_miss=True)
-    generate_graph(env)
+    env = build_environment("plan")
     room()
     pack_support(env, graph_hit=False)
     with (GRAPH / "graph.dot").open() as dot:
@@ -553,7 +552,7 @@ def build_job(stage: str) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("build", "matrices", "workspace", "inputs"))
+    parser.add_argument("command", choices=("build", "matrices", "workspace", "inputs", "source", "tools", "graph"))
     parser.add_argument("stage")
     parser.add_argument("--directory", type=Path)
     parser.add_argument("--work", type=Path)
@@ -567,10 +566,21 @@ def main() -> None:
         return
     ensure_disk()
     if args.command == "inputs":
-        if args.stage != "plan":
-            parser.error("Only plan populates the input cache")
-        plan_inputs()
+        if args.stage == "plan":
+            plan_inputs()
         source_archives()
+        return
+    if args.command == "source":
+        build_environment("plan" if args.stage == "plan" else "build", prepare_tree=True)
+        return
+    if args.command == "tools" and args.stage == "plan":
+        from warm_tools import prepare_tools
+        source = STATE / "source"
+        prepare_tools(ROOT, STATE, SUPPORT, source / HOST_OPENSSL, build_plan_support,
+                      build_environment("plan"))
+        return
+    if args.command == "graph" and args.stage == "plan":
+        generate_graph(build_environment("plan"))
         return
     if args.command == "build":
         if args.stage == "plan":

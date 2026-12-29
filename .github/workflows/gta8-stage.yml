@@ -86,42 +86,88 @@ jobs:
       - name: Reuse archived inputs before checking their digests
         if: steps.sources.outputs.cache-hit == 'true'
         run: python3 -I ci/archives.py restore
-      - name: Fetch and verify planning inputs
-        if: inputs.stage == 'plan'
+      - name: Restore large toolchain inputs
+        if: inputs.stage != 'verify'
+        id: heavy
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ci-gta8/out/large-inputs
+          key: gta8-large-public-913c6baa35-v1
+      - name: Reuse the large public archives
+        if: steps.heavy.outputs.cache-hit == 'true'
+        run: python3 -I ci/archives.py reuse-extra
+      - name: Fetch missing archives and verify inputs once
+        if: inputs.stage != 'verify'
         run: |
           env -u GH_TOKEN -u GITHUB_TOKEN -u GITHUB_OUTPUT -u GITHUB_REPOSITORY \
             python scripts/measure.py --stage inputs --disk "$SPLIT_DIR" --min-free-gib 8 \
-              --report "$SPLIT_DIR/input-disk.jsonl" -- python scripts/stage.py inputs plan
-
-      - name: Select up to 8 GB of public source archives
+              --report "$SPLIT_DIR/input-disk.jsonl" -- python scripts/stage.py inputs "$STAGE"
+      - name: Select public source archives for the primary cache
         if: inputs.stage == 'plan' && steps.sources.outputs.cache-hit != 'true'
         id: pack
         run: python3 -I ci/archives.py collect
-      - name: Save one immutable cache of checked inputs
+      - name: Save primary public cache
         if: steps.pack.outcome == 'success'
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: ci-gta8/out/input-cache
           key: gta8-inputs-arm64-913c6baa35-v1
-      - name: Run the build in the Debian environment
+      - name: Select large source files absent from primary cache
+        if: inputs.stage == 'plan' && steps.heavy.outputs.cache-hit != 'true'
+        id: addheavy
+        run: python3 -I ci/archives.py extra
+      - name: Save large public tools (at most 2 GB)
+        if: steps.addheavy.outputs.nonempty == 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ci-gta8/out/large-inputs
+          key: gta8-large-public-913c6baa35-v1
+      - name: Start pinned Debian build environment
         if: inputs.stage != 'verify'
         run: |
           set -euo pipefail
           if [[ "$STAGE" == plan ]]; then
-            # Use runner-local swap only, removed automatically when the VM ends.
             test "$(df -B1 --output=avail "$SPLIT_DIR" | tail -1)" -gt 17179869184
             swap_file=$(mktemp "$RUNNER_TEMP/gta8-plan-swap.XXXXXXXX")
             fallocate -l 8G "$swap_file"
             sudo mkswap "$swap_file"
             sudo swapon "$swap_file"
           fi
-          env -u GH_TOKEN -u GITHUB_TOKEN -u GITHUB_OUTPUT -u GITHUB_REPOSITORY \
-            bash ci/run-debian.sh build python3 scripts/measure.py \
-              --stage "$STAGE" --disk "$SPLIT_DIR" --min-free-gib 8 --report "$SPLIT_DIR/disk.jsonl" \
-              -- python3 scripts/stage.py build "$STAGE"
+          bash ci/run-debian.sh start
+      - name: Assemble Android sources, LTE overlay and host tools
+        if: inputs.stage != 'verify'
+        run: bash ci/run-debian.sh source
+      - name: Restore compiled SDK and Java tools
+        if: inputs.stage == 'plan'
+        id: warm
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ci-gta8/out/sdk-cache
+          key: gta8-sdk-cp2a-913c6baa35-v1
+      - name: Prepare SDK history, host Java and OpenSSL
+        if: inputs.stage == 'plan'
+        run: bash ci/run-debian.sh tools
+      - name: Reuse compiled tools on subsequent runs
+        if: inputs.stage == 'plan' && steps.warm.outputs.cache-hit != 'true' && hashFiles('ci-gta8/out/sdk-cache/inputs.json') != ''
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ci-gta8/out/sdk-cache
+          key: gta8-sdk-cp2a-913c6baa35-v1
+      - name: Generate Soong, Kati and OTA Ninja graph
+        if: inputs.stage == 'plan'
+        run: bash ci/run-debian.sh graph
+      - name: Export job matrices and plan
+        if: inputs.stage == 'plan'
+        run: bash ci/run-debian.sh build
+      - name: Compile assigned targets
+        if: inputs.stage != 'plan' && inputs.stage != 'verify'
+        run: bash ci/run-debian.sh build
+      - name: Stop isolated build environment
+        if: always() && inputs.stage != 'verify'
+        run: bash ci/run-debian.sh stop
 
       - name: Verify the full block OTA, kernel, LTE checks and signer consistency
-        if: inputs.stage == 'image' || inputs.stage == 'verify'
+        if: inputs.stage == 'verify'
         run: |
           set -euo pipefail
           python ../scripts/verify_ota.py "$SPLIT_DIR/lineage_gta8-ota.zip" | tee "$SPLIT_DIR/check.json"
@@ -162,7 +208,7 @@ jobs:
       - name: Report stage resource usage
         if: always()
         run: |
-          for report in "$SPLIT_DIR/input-disk.jsonl" "$SPLIT_DIR/disk.jsonl"; do
+          for report in "$SPLIT_DIR"/*-disk.jsonl; do
             if [[ -s "$report" ]]; then
               jq -c 'select(.event != "sample")' "$report"
               jq -r 'select(.event == "finish") | "Minimum free \(.min_available_bytes / 1073741824) GiB in \(.stage)."' "$report" >> "$GITHUB_STEP_SUMMARY"

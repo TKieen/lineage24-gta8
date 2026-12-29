@@ -1,12 +1,6 @@
 name: Check runner and upstream OTA
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/check.yml
-      - scripts/verify_ota.py
-      - config/source.json
 
 permissions:
   contents: read

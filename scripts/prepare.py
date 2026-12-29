@@ -111,15 +111,23 @@ def extract(ota, tree, dump):
     return {"verified_paths": count, "ota_paths": count - fallback, "supplemental_paths": fallback}
 
 
-def stage(base):
+def stage(base, pinned_only=False):
     base.mkdir(parents=True, exist_ok=False)
     tree = base / "android/device/samsung/gta8"
     checkout(CFG["device_url"], CFG["device_commit"], tree)
     need(digest(tree / "prebuilts/Image") == CFG["kernel_sha256"], "Kernel mismatch")
     ota = base / CFG["upstream_url"].split("/")[-1]
     download(CFG["upstream_url"], ota, CFG["upstream_sha256"])
-    report = inspect(ota, True)
-    print("Verified the upstream release and tree", flush=True)
+    if pinned_only:
+        # Workers consume the same immutable input as the plan. The entire
+        # download has just been checked by SHA-256, never by filename alone.
+        need(ota.stat().st_size == CFG["upstream_bytes"], "Wrong archive length")
+        report = {"kind": "upstream", "sha256": CFG["upstream_sha256"],
+                  "bytes": ota.stat().st_size, "cms_integrity": None,
+                  "verification": "pinned-sha256"}
+    else:
+        report = inspect(ota, True)
+    print("Verified the pinned upstream release and tree", flush=True)
     report.update(extract(ota, tree, base / "dump"))
     report.update(device_commit=CFG["device_commit"], kernel_sha256=CFG["kernel_sha256"])
     (base / "inputs.json").write_text(json.dumps(report, indent=2)+"\n")
@@ -129,4 +137,6 @@ def stage(base):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("base", type=Path)
-    stage(parser.parse_args().base.resolve())
+    parser.add_argument("--pinned-only", action="store_true", help="Skip redundant full scans on dependent jobs only")
+    args = parser.parse_args()
+    stage(args.base.resolve(), args.pinned_only)

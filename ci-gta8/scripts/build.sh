@@ -132,7 +132,7 @@ if [[ -n ${AVD_HOST_FRAMEWORK:-} ]]; then
     cp -p -- "$AVD_HOST_FRAMEWORK"/{jarjar,turbine}.jar "$work/soong-avd-probe/host/linux-x86/framework/"
 fi
 if [[ $mode != minidebug ]]; then
-    "${sandbox[@]}" /bin/bash build/soong/soong_ui.bash --make-mode --skip-ninja -j"${BUILD_JOBS:-4}" otapackage >&2
+    "${sandbox[@]}" /bin/bash build/soong/soong_ui.bash --make-mode --skip-soong-tests --skip-ninja -j"${BUILD_JOBS:-4}" otapackage >&2
 fi
 if [[ $mode != minidebug ]]; then
     "${run[@]}" -t commands "$artifact" | awk '

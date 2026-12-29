@@ -3,6 +3,7 @@
 from pathlib import Path
 import hashlib
 import json
+import os
 import shutil
 import sys
 
@@ -30,7 +31,11 @@ def edit(path, old, new):
 
 def prepare(base, out):
     record = json.loads((base / "inputs.json").read_text())
-    check(record["sha256"] == LOCK["upstream_sha256"] and record["cms_integrity"], "OTA check")
+    check(record["sha256"] == LOCK["upstream_sha256"], "OTA digest")
+    if os.getenv("STAGE", "plan") == "plan":
+        check(record["cms_integrity"] is True, "The plan must verify the embedded certificate")
+    else:
+        check(record["verification"] == "pinned-sha256", "Expected the calibrated worker verification")
     check(record["verified_paths"] == LOCK["blob_count"], "Incomplete hardware")
     check(record["device_commit"] == LOCK["device_commit"], "Wrong tree")
     tree, vendor = out / DEVICE, out / VENDOR
