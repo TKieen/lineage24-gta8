@@ -13,3 +13,16 @@
 !/config/*.xml
 !/patches/
 !/patches/*.patch
+!/ci-gta8/
+!/ci-gta8/**
+/ci-gta8/out/
+/ci-gta8/**/__pycache__/
+/ci-gta8/**/*.pyc
+/ci-gta8/**/*.img
+/ci-gta8/**/*.key
+/ci-gta8/**/*.pem
+/ci-gta8/**/*.p12
+/ci-gta8/**/*.pk8
+/ci-gta8/**/*.zip
+/ci-gta8/**/*.so
+/ci-gta8/**/*.apk

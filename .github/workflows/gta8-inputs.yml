@@ -1,0 +1,30 @@
+name: Check SM-X205 hardware overlay
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  device:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Prepare SM-X205 with the original LineageOS LTE kernel
+        working-directory: ci-gta8
+        run: |
+          set -euo pipefail
+          bash ci/prepare-device.sh
+          {
+            echo '### Hardware inputs for the source build'
+            echo '~~~json'
+            cat out/hardware/receipt.json
+            echo '~~~'
+            echo 'No ROM produced by this input check.'
+          } >> "$GITHUB_STEP_SUMMARY"
+          du -sh out/hardware
+          df -h "$RUNNER_TEMP"
