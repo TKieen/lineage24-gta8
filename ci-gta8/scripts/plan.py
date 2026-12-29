@@ -133,16 +133,19 @@ def read_graph(stream: TextIO) -> Graph:
             raise ValueError(f"Unknown Ninja graph line: {line[:300]}")
     # Ninja displays undeclared sibling labels only if they are also traversed.
     # The manifest projection retains the complete rule in either case.
-    built = {
-        rule: {files[node] for node in nodes if node in files}
-        for rule, nodes in outputs.items()
-    }
-    return Graph(
-        rules,
-        {rule: {files[node] for node in inputs[rule]} for rule in rules},
-        built,
-        {path: rule for rule, paths in built.items() for path in paths},
-    )
+    # Resolve the dot node IDs and release each row of raw edges as we go.
+    # Do not hold two complete copies of the 200k+ action graph at once.
+    resolved_inputs = {}
+    resolved_outputs = {}
+    producer = {}
+    for rule in rules:
+        resolved_inputs[rule] = {files[n] for n in inputs.pop(rule, ())}
+        row = {files[n] for n in outputs.pop(rule, ()) if n in files}
+        resolved_outputs[rule] = row
+        for path in row:
+            producer[path] = rule
+    return Graph(rules, resolved_inputs, resolved_outputs, producer)
+
 
 
 def label(path: str) -> str:
@@ -282,12 +285,16 @@ def ota_actions(
 
 
 def plan(graph: Graph, validations: set[str]) -> tuple[Plan, dict[str, set[str]]]:
-    @cache
-    def leaves(path: str) -> frozenset[str]:
+    def leaves(path: str) -> tuple[str] | frozenset[str]:
+        # Memoize phony closures only, not singletons for each source file.
         node = graph.producer.get(path)
         if node is None or graph.rules[node] != "phony":
-            return frozenset({path})
-        return frozenset().union(*(leaves(item) for item in graph.inputs[node]))
+            return (path,)
+        return phony_inputs(node)
+
+    @cache
+    def phony_inputs(node: int) -> frozenset[str]:
+        return frozenset(item for p in graph.inputs[node] for item in leaves(p))
 
     @cache
     def runtime_files(path: str) -> frozenset[str]:
@@ -319,7 +326,7 @@ def plan(graph: Graph, validations: set[str]) -> tuple[Plan, dict[str, set[str]]
 
     real = {node for node, rule in graph.rules.items() if rule != "phony"}
     paths = {
-        node: frozenset().union(*(leaves(p) for p in graph.inputs[node]))
+        node: frozenset(item for p in graph.inputs[node] for item in leaves(p))
         for node in real
     }
     base_images: dict[tuple[str, str], set[str]] = defaultdict(set)
@@ -362,7 +369,7 @@ def plan(graph: Graph, validations: set[str]) -> tuple[Plan, dict[str, set[str]]
                 if output.endswith(".h")
             )
     # Avoid retaining recursive closure memo tables alongside the full job DAG.
-    leaves.cache_clear()
+    phony_inputs.cache_clear()
     runtime_files.cache_clear()
     notice_metadata.cache_clear()
     del base_images
@@ -423,6 +430,7 @@ def plan(graph: Graph, validations: set[str]) -> tuple[Plan, dict[str, set[str]]
         elif not children[node] and node not in validation_nodes:
             image.add(node)
     # The workflow emits an empty-wave placeholder if all candidates belong to image.
+    del counts, pending, validation_nodes
     pre_tail = real - image - partition.keys()
     device_objects = {
         node
@@ -603,6 +611,10 @@ def plan(graph: Graph, validations: set[str]) -> tuple[Plan, dict[str, set[str]]
         else:
             shards[node] = "framework-shared"
 
+    # The following tables are redundant once the shard names are fixed.
+    del children, parents, names, weights, depth, shared, pre_tail
+    del batches, buckets, object_inputs, object_batch, device_objects
+    del system_lanes, framework_lanes, outputs, intermediate, framework
     stages: dict[str, Stage] = {}
     matrices: dict[str, list[str]] = defaultdict(list)
     manifests: dict[str, set[str]] = defaultdict(set)
@@ -858,7 +870,11 @@ def project_manifests(
 def select_stage(
     source: Path, destination: Path, selected: set[str], entry: str
 ) -> None:
-    for path in source.rglob("*.ninja"):
+    # Ninja permits any suffix on include/subninja. This directory contains
+    # precisely the files produced by project_manifests().
+    for path in source.rglob("*"):
+        if path.is_symlink() or not path.is_file():
+            continue
         target = destination / "manifests" / path.relative_to(source)
         target.parent.mkdir(parents=True, exist_ok=True)
         with path.open() as original, target.open("w") as projected:
@@ -967,16 +983,18 @@ def write_plan(
     destination.mkdir()
     result, selection = plan(graph, validations)
     audit_stages(graph, result, selection, validations)
-    (destination / "plan.json").write_text(
-        json.dumps(result, separators=(",", ":")) + "\n"
-    )
-    (destination / "selection.json").write_text(
-        json.dumps(
-            {stage: sorted(paths) for stage, paths in selection.items()},
-            separators=(",", ":"),
-        )
-        + "\n"
-    )
+    with (destination / "plan.json").open("w") as fp:
+        json.dump(result, fp, separators=(",", ":"))
+        fp.write("\n")
+    with (destination / "selection.json").open("w") as fp:
+        # Stream each shard separately; json.dumps(full_map) duplicates every path.
+        fp.write("{")
+        for i, (stage, paths) in enumerate(selection.items()):
+            if i:
+                fp.write(",")
+            fp.write(json.dumps(stage) + ":")
+            json.dump(sorted(paths), fp, separators=(",", ":"))
+        fp.write("}\n")
     project_manifests(
         ninja_root,
         entry,

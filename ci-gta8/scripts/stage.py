@@ -356,6 +356,20 @@ def load_plan(directory: Path) -> Plan:
     return plan
 
 
+def validation_root(targets: set[str]) -> None:
+    # A long list of absolute intermediates can exceed execve ARG_MAX in
+    # Python, bash or bwrap. A phony collector still visits every validator
+    # in one Ninja graph with the original rule dependencies intact.
+    with (WORK / "gta8-validators.ninja").open("w") as f:
+        print("include " + ninja_path(BUILD + ENTRY), file=f)
+        f.write("build gta8_validations_all: phony")
+        for path in sorted(targets):
+            if not path or any(c in path for c in "\n\r\0"):
+                raise ValueError("Invalid validator name")
+            f.write(" $\n  " + ninja_path(path))
+        f.write("\n")
+
+
 def generate_graph(env: dict[str, str]) -> list[str]:
     print("Generate the Soong and Kati build graph", flush=True)
     GRAPH.mkdir()
@@ -365,6 +379,7 @@ def generate_graph(env: dict[str, str]) -> list[str]:
         subprocess.run(graph_command, env=env, stdout=dot, check=True)
     ninja_root = WORK / "soong-avd-probe"
     validators, manifests = scan_manifests(ninja_root, ENTRY)
+    print(f"Scanned {len(manifests)} Ninja manifests and {len(validators)} validator entries", flush=True)
     validations: set[str] = set()
     while True:
         with dot_path.open() as dot:
@@ -376,11 +391,16 @@ def generate_graph(env: dict[str, str]) -> list[str]:
             break
         validations.update(additional)
         del graph
+        print(f"Expanding {len(validations)} Ninja validation targets", flush=True)
+        validation_root(validations)
         with dot_path.open("wb") as dot:
             subprocess.run(
-                [*graph_command, *sorted(validations)], env=env, stdout=dot, check=True
+                [*graph_command, "--validators"], env=env, stdout=dot, check=True
             )
+    del validators
+    print(f"Graph has {len(graph.rules)} actions including aliases", flush=True)
     configured = graph_configured(graph)
+    del graph
     with (WORK / "minidebug.dot").open() as dot:
         configured.update(graph_configured(read_graph(dot)))
     tar_paths(ninja_root, GRAPH / "configured.tar.zst", sorted(configured))
@@ -388,7 +408,8 @@ def generate_graph(env: dict[str, str]) -> list[str]:
     for member in sorted(manifests):
         copied = GRAPH / "manifests" / safe_output(member)
         copied.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(ninja_root / member, copied)
+        # All Ninja manifests are on this job's data mount.
+        os.link(ninja_root / member, copied)
     return [
         "graph.dot",
         "configured.tar.zst",
@@ -435,7 +456,7 @@ from handoff import OTA, filename, path_ok, room, summary
 def save_plan(destination: Path) -> None:
     env = build_environment("plan")
     room()
-    pack_support(env, graph_hit=False)
+    pack_support(env, graph_hit=(STATE / "graph-restored").exists())
     with (GRAPH / "graph.dot").open() as dot:
         graph = read_graph(dot)
     validations = set((GRAPH / "validations.txt").read_text().splitlines())
@@ -456,7 +477,8 @@ def save_plan(destination: Path) -> None:
         (SUPPORT / name).replace(PLAN / name)
     files = [
         "plan.json", "selection.json", configured.name, *SUPPORT_ARCHIVES,
-        *(str(f.relative_to(PLAN)) for f in sorted((PLAN / "manifests").rglob("*.ninja"))),
+        *(str(f.relative_to(PLAN)) for f in sorted((PLAN / "manifests").rglob("*"))
+          if f.is_file() and not f.is_symlink()),
     ]
     files.append("hardware.sha256")
     (PLAN / "hardware.sha256").write_text(hardware_identity() + "\n")
@@ -617,7 +639,17 @@ def main() -> None:
                       build_environment("plan"))
         return
     if args.command == "graph" and args.stage == "plan":
-        generate_graph(build_environment("plan"))
+        import graph_cache
+        cache = OUT / "graph-cache"
+        label = graph_cache.identity()
+        if graph_cache.restore(cache, label, GRAPH, ENTRY):
+            (STATE / "graph-restored").touch()
+            return
+        members = generate_graph(build_environment("plan"))
+        try:
+            graph_cache.save(cache, label, GRAPH, members, tar_paths)
+        except (OSError, subprocess.CalledProcessError) as exc:
+            print(f"Optional graph cache skipped: {type(exc).__name__}", flush=True)
         return
     if args.command == "build":
         if args.stage == "plan":

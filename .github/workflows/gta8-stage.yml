@@ -145,13 +145,20 @@ jobs:
       - name: Assemble Android sources, LTE overlay and host tools
         if: inputs.stage != 'verify'
         run: bash ci/run-debian.sh source
+      - name: Identify this checkout's exact SDK and Java tool inputs
+        if: inputs.stage == 'plan'
+        id: sdk_inputs
+        run: |
+          digest=$(python3 -I scripts/warm_tools.py)
+          [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
       - name: Restore compiled SDK and Java tools
         if: inputs.stage == 'plan'
         id: warm
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: ci-gta8/out/sdk-cache
-          key: gta8-sdk-cp2a-913c6baa35-v1
+          key: gta8-sdk-cp2a-v2-${{ steps.sdk_inputs.outputs.digest }}
       - name: Prepare SDK history, host Java and OpenSSL
         if: inputs.stage == 'plan'
         run: bash ci/run-debian.sh tools
@@ -160,10 +167,41 @@ jobs:
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: ci-gta8/out/sdk-cache
-          key: gta8-sdk-cp2a-913c6baa35-v1
+          key: gta8-sdk-cp2a-v2-${{ steps.sdk_inputs.outputs.digest }}
+      - name: Identify graph inputs and LTE files
+        id: graph_inputs
+        if: inputs.stage == 'plan'
+        run: |
+          key=$(python3 -I scripts/graph_cache.py)
+          [[ "$key" =~ ^[0-9a-f]{64}$ ]]
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+      - name: Restore the exact Soong checkpoint if present
+        id: checkpoint
+        if: inputs.stage == 'plan'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ci-gta8/out/graph-cache
+          key: gta8-graph-${{ steps.graph_inputs.outputs.key }}
       - name: Generate Soong, Kati and OTA Ninja graph
         if: inputs.stage == 'plan'
         run: bash ci/run-debian.sh graph
+      - name: Check space for the optional graph cache
+        id: budget
+        if: inputs.stage == 'plan' && steps.checkpoint.outputs.cache-hit != 'true' && hashFiles('ci-gta8/out/graph-cache/receipt.json') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          used=$(gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq .active_caches_size_in_bytes) || exit 0
+          bytes=$(stat -c%s out/graph-cache/graph.tar.zst)
+          if [[ "$used" =~ ^[0-9]+$ ]] && (( used + bytes < 9600000000 )); then
+            echo "allowed=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Keep this graph before scheduling jobs
+        if: steps.budget.outputs.allowed == 'yes'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ci-gta8/out/graph-cache
+          key: gta8-graph-${{ steps.graph_inputs.outputs.key }}
       - name: Export job matrices and plan
         if: inputs.stage == 'plan'
         run: bash ci/run-debian.sh build

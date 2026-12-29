@@ -144,10 +144,19 @@ class Download:
 def fetch_group(inputs: list[Download], directory: Path) -> None:
     def fetch(item: Download) -> None:
         output = directory / item.name
+        if output.is_symlink():
+            raise ValueError(f"Unexpected symlink in input store: {item.name}")
         if output.exists():
-            item.check(output)
-        else:
-            item.fetch(output)
+            try:
+                item.check(output)
+                return
+            except (ValueError, tarfile.TarError, EOFError):
+                if not output.is_file() or output.stat().st_nlink < 2:
+                    raise
+                print(f"Stale linked input {item.name}. Fetching the currently pinned version.", flush=True)
+                output.unlink()
+        # Download.fetch() validates the pinned hash or Git tree before publishing.
+        item.fetch(output)
 
     directory.mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(max_workers=4) as workers:

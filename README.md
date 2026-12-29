@@ -13,6 +13,10 @@ Unofficial personal build for **SM-X205** (`gta8`). Android 17, ARM64 with 32-bi
 
 Stage handoffs are temporary and scoped to the same run. The receiving job checks the plan digest, run, source commit and file checksums. It selects the needed paths from each parent. A failed stage stops downstream assembly. An expired handoff requires a fresh run. Source compilation receives no GitHub token. Keep changes reviewed before running this public workflow.
 
+Source extraction uses up to four CPU processes. Nested Android projects wait for their parent directories. The workflow can run up to ten independent jobs per wave. Long operations report free disk space, available memory and swap every 90 seconds. The Soong bootstrap count (often 286 steps) covers the tool and Android.bp analysis only.
+
+An optional checkpoint stores the verified graph, configured inputs and Ninja manifests before scheduling the jobs. A cache hit still runs the projection, stage checks and packaging. The cache key includes the hardware tree digest, source locks and graph generator. An archive above 1.45 GB or a repository cache usage estimate above 9.6 GB skips the checkpoint. The worker handoffs and ROM are excluded from this cache.
+
 ## Build and test status
 
 - [Hardware input check](https://github.com/TKieen/lineage24-gta8/actions/runs/52528365565) exercised public OTA extraction and the device overlay.

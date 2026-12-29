@@ -73,3 +73,8 @@ def prepare_tools(root, state, support, openssl, compile_support, env):
         for key,path in targets.items():
             copytree(path, cached[key], copy_function=os.link)
         receipt.write_text(json.dumps({"label": label, "files": files}, sort_keys=True))
+
+
+if __name__ == "__main__":
+    # Key and authenticated inventory still use the same source fingerprint.
+    print(fingerprint(Path(__file__).resolve().parents[1]))

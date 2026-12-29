@@ -122,10 +122,11 @@ if [[ $mode == stage ]]; then
 fi
 run=("${ninja_command[@]}" -f "$build/combined-$product.ninja" -d nothreads -d keepdepfile)
 if [[ $mode == graph && $# -gt 1 ]]; then
-    shift
-    "${run[@]}" -t commands "$@" | awk '/&& false[[:space:]]*$/ { print substr($0, 1, 350) > "/dev/stderr"; blocked = 1 }
+    [[ $# == 2 && $2 == --validators && -s $work/gta8-validators.ninja ]]
+    run=("${ninja_command[@]}" -f /mnt/work/gta8-validators.ninja -d nothreads -d keepdepfile)
+    "${run[@]}" -t commands gta8_validations_all | awk '/&& false[[:space:]]*$/ { print substr($0, 1, 350) > "/dev/stderr"; blocked = 1 }
         END { exit blocked }'
-    exec "${run[@]}" -t graph "$artifact" "$@"
+    exec "${run[@]}" -t graph "$artifact" gta8_validations_all
 fi
 if [[ -n ${AVD_HOST_FRAMEWORK:-} ]]; then
     mkdir -p "$work/soong-avd-probe/host/linux-x86/framework"

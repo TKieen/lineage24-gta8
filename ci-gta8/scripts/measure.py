@@ -32,6 +32,7 @@ def stop(process: subprocess.Popen[bytes]) -> None:
 
 def measure(args: argparse.Namespace, report: TextIO) -> int:
     started = time.monotonic()
+    last_update = started
     used, available = sample(args.disk)
     peak = used
     minimum = available
@@ -62,6 +63,21 @@ def measure(args: argparse.Namespace, report: TextIO) -> int:
                 peak = max(peak, used)
                 minimum = min(minimum, available)
                 write("sample", used_bytes=used, available_bytes=available)
+                now = time.monotonic()
+                if now - last_update >= 90 and process.returncode is None:
+                    # Soong can spend many minutes analyzing Android.bp without
+                    # writing to stdout. Report observed resources, never a fake %.
+                    resources = [f"{available / 2**30:.1f} GiB disk free"]
+                    try:
+                        for line in Path("/proc/meminfo").read_text().splitlines():
+                            key, _, value = line.partition(":")
+                            if key in {"MemAvailable", "SwapFree"}:
+                                resources.append(f"{int(value.split()[0]) / 2**20:.1f} GiB {key}")
+                    except (OSError, IndexError, ValueError):
+                        pass
+                    print(f"[{args.stage} +{int(now-started)}s] " + ", ".join(resources),
+                          file=sys.stderr, flush=True)
+                    last_update = now
                 if available < reserve:
                     stop(process)
                     write("disk-reserve", available_bytes=available)

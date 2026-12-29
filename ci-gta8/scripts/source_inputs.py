@@ -2,6 +2,7 @@
 
 import argparse
 from base64 import b64decode
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
 from hashlib import sha256
 import json
@@ -295,6 +296,14 @@ def unpack(
         payload.rename(target)
 
 
+def unpack_one(project: Project, archives: Path, source: Path) -> dict[Path, str]:
+    # Worker processes only extract disjoint projects. Defer links until all
+    # archives have passed the original per-member and root directory checks.
+    links: dict[Path, str] = {}
+    unpack(project, archives, source, links)
+    return links
+
+
 def checkout(selection: list[Project], archives: Path, source: Path) -> None:
     source = source.resolve()
     source.mkdir(parents=True)
@@ -302,8 +311,33 @@ def checkout(selection: list[Project], archives: Path, source: Path) -> None:
         source / "Android.bp": "build/soong/root.bp",
         source / "bootstrap.bash": "build/soong/bootstrap.bash",
     }
+    paths = {project.path for project in selection}
+    if len(paths) != len(selection):
+        raise ValueError("Overlapping project destinations")
+    # An embedded repository (e.g. Telephony's libphonenumber) must wait
+    # for its owning project. Sibling projects may share real directories.
+    layers: dict[int, list[Project]] = {}
     for project in selection:
-        unpack(project, archives, source, links)
+        depth = sum(parent in paths for parent in project.path.parents)
+        layers.setdefault(depth, []).append(project)
+    done = 0
+    deferred = {}
+    with ProcessPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
+        for _, layer in sorted(layers.items()):
+            layer.sort(key=lambda p: -(archives / p.archive.name).stat().st_size)
+            futures = {pool.submit(unpack_one, p, archives, source): p.path for p in layer}
+            try:
+                for future in as_completed(futures):
+                    deferred[futures[future]] = future.result()
+                    done += 1
+                    if done % 100 == 0 or done == len(selection):
+                        print(f"Extracted {done}/{len(selection)} source projects", flush=True)
+            except BaseException:
+                for future in futures:
+                    future.cancel()
+                raise
+    for project in selection:
+        links.update(deferred[project.path])
         for origin, destination in project.links:
             link = source / destination
             links[link] = os.path.relpath(source / project.path / origin, link.parent)

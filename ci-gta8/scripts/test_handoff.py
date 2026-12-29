@@ -5,6 +5,7 @@ from pathlib import Path
 import tempfile
 from unittest.mock import patch
 
+import graph_cache
 import handoff
 import plan
 import stage
@@ -79,9 +80,34 @@ def selective_restore(folder):
     print("PASS tar/zstd, symlinks, empty exports, file modes and selected members")
 
 
+def checkpoint(folder):
+    src = folder / "snapshot"
+    cache = folder / "graph-cache"
+    restored = folder / "restored"
+    (src / "manifests").mkdir(parents=True)
+    members = ["configured.tar.zst", "graph.dot", "validations.txt", f"manifests/{stage.ENTRY}"]
+    for name in members:
+        (src / name).write_text(name)
+    with patch.object(graph_cache, "ROOT", folder):
+        receipt = folder / "out/hardware/receipt.json"
+        receipt.parent.mkdir(parents=True)
+        receipt.write_text('{"hardware_tree_sha256":"test-A"}')
+        label = graph_cache.identity()
+        receipt.write_text('{"hardware_tree_sha256":"test-B"}')
+        changed = graph_cache.identity()
+    graph_cache.save(cache, label, src, members, stage.tar_paths)
+    check(not graph_cache.restore(cache, changed, restored, stage.ENTRY), "Unexpected hardware accepted")
+    check(graph_cache.restore(cache, label, restored, stage.ENTRY), "Missed matching checkpoint")
+    check(all((restored / member).read_text() == member for member in members), "Lost graph data")
+    (cache / "graph.tar.zst").write_bytes(b"damaged")
+    check(not graph_cache.restore(cache, label, restored, stage.ENTRY), "Damaged checkpoint accepted")
+    print("PASS graph checkpoint identity and integrity")
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as td:
         folder = Path(td)
         with patch.object(handoff, "STATE", folder):
             bundle_paths(folder)
             selective_restore(folder)
+            checkpoint(folder)

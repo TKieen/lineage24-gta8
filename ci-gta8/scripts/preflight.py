@@ -2,11 +2,13 @@
 """Fast offline cross-checks. No Android checkout, network, device or compiler required."""
 import ast
 import hashlib
+import io
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import subprocess
 import sys
+import tarfile
 from tempfile import TemporaryDirectory
 
 import handoff
@@ -93,6 +95,29 @@ def contracts():
     check("archive: false" in child, "Final artifact must be a plain OTA")
 
 
+def archive_layout():
+    """Exercise disjoint extraction, delayed links and parent/child ordering."""
+    with TemporaryDirectory() as path:
+        root = Path(path).resolve()
+        tree = root/"source"
+        projects = []
+        for i, location in enumerate(("a/b/c", "a/sibling", "a/b")):
+            filename = f"project-{i}.tar.gz"
+            body = location.encode()
+            with tarfile.open(root/filename, "w:gz") as f:
+                member = tarfile.TarInfo("file")
+                member.size = len(body)
+                f.addfile(member, io.BytesIO(body))
+            item = source_inputs.Download(filename, "https://example.invalid/"+filename,
+                                           hashlib.sha256((root/filename).read_bytes()).hexdigest())
+            links = ((PurePosixPath("file"), PurePosixPath("linked")),) if i == 0 else ()
+            projects.append(source_inputs.Project(PurePosixPath(location), "0"*40, item, False, links))
+        source_inputs.checkout(projects, root, tree)
+        for p in projects:
+            check((tree/p.path/"file").read_text() == str(p.path), f"Invalid checkout of {p.path}")
+        check((tree/"linked").read_bytes() == b"a/b/c", "Nested link not materialized")
+
+
 def cold_and_warm():
     """Prove restore produces the same small fixture without invoking the SDK compiler."""
     with TemporaryDirectory() as path:
@@ -121,7 +146,7 @@ def cold_and_warm():
 
 
 if __name__ == "__main__":
-    for step in (syntax,inputs,contracts,cold_and_warm):
+    for step in (syntax,inputs,contracts,archive_layout,cold_and_warm):
         try:
             step()
         except Exception as exc:

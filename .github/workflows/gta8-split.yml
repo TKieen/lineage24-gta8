@@ -24,7 +24,7 @@ jobs:
     needs: plan
     strategy:
       fail-fast: true
-      max-parallel: 6
+      max-parallel: 10
       matrix:
         stage: ${{ fromJSON(needs.plan.outputs.matrices)['prepare'] }}
     uses: ./.github/workflows/gta8-stage.yml
@@ -36,7 +36,7 @@ jobs:
     needs: [plan, prepare]
     strategy:
       fail-fast: true
-      max-parallel: 6
+      max-parallel: 10
       matrix:
         stage: ${{ fromJSON(needs.plan.outputs.matrices)['platform'] }}
     uses: ./.github/workflows/gta8-stage.yml
@@ -48,7 +48,7 @@ jobs:
     needs: [plan, platform]
     strategy:
       fail-fast: true
-      max-parallel: 6
+      max-parallel: 10
       matrix:
         stage: ${{ fromJSON(needs.plan.outputs.matrices)['framework-base'] }}
     uses: ./.github/workflows/gta8-stage.yml
@@ -60,7 +60,7 @@ jobs:
     needs: [plan, framework-base]
     strategy:
       fail-fast: true
-      max-parallel: 6
+      max-parallel: 10
       matrix:
         stage: ${{ fromJSON(needs.plan.outputs.matrices)['framework-core'] }}
     uses: ./.github/workflows/gta8-stage.yml
@@ -72,7 +72,7 @@ jobs:
     needs: [plan, framework-core]
     strategy:
       fail-fast: true
-      max-parallel: 6
+      max-parallel: 10
       matrix:
         stage: ${{ fromJSON(needs.plan.outputs.matrices)['framework-core-system'] }}
     uses: ./.github/workflows/gta8-stage.yml
@@ -84,7 +84,7 @@ jobs:
     needs: [plan, framework-core-system]
     strategy:
       fail-fast: true
-      max-parallel: 6
+      max-parallel: 10
       matrix:
         stage: ${{ fromJSON(needs.plan.outputs.matrices)['framework'] }}
     uses: ./.github/workflows/gta8-stage.yml
@@ -96,7 +96,7 @@ jobs:
     needs: [plan, framework]
     strategy:
       fail-fast: true
-      max-parallel: 6
+      max-parallel: 10
       matrix:
         stage: ${{ fromJSON(needs.plan.outputs.matrices)['framework-products'] }}
     uses: ./.github/workflows/gta8-stage.yml
@@ -108,7 +108,7 @@ jobs:
     needs: [plan, framework-products]
     strategy:
       fail-fast: true
-      max-parallel: 6
+      max-parallel: 10
       matrix:
         stage: ${{ fromJSON(needs.plan.outputs.matrices)['components'] }}
     uses: ./.github/workflows/gta8-stage.yml
@@ -127,7 +127,7 @@ jobs:
     needs: [plan, install]
     strategy:
       fail-fast: true
-      max-parallel: 6
+      max-parallel: 10
       matrix:
         stage: ${{ fromJSON(needs.plan.outputs.matrices)['partitions'] }}
     uses: ./.github/workflows/gta8-stage.yml

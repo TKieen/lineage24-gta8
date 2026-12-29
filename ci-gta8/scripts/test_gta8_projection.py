@@ -69,6 +69,19 @@ class Projection(TestCase):
             self.assertIn("--files-from=-", run.call_args.args[0])
             self.assertEqual(run.call_args.kwargs["input"], b"")
 
+    def test_included_fragment_reaches_worker(self):
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            entry = "combined-lineage_gta8.ninja"
+            rel = "soong/outputs.generated"
+            (root / "soong").mkdir()
+            (root / entry).write_text(f"subninja {p.BUILD}{rel}\n")
+            (root / rel).write_text(f"rule copy\n  command = cp $in $out\nbuild {p.OTA}: copy input\n")
+            p.project_manifests(root, entry, root / "projected", {p.OTA}, {"copy"})
+            p.select_stage(root / "projected", root / "worker", {p.OTA}, entry)
+            self.assertIn("build " + p.OTA, (root / "worker/manifests" / rel).read_text())
+
     def test_escaped_absolute_ninja_paths(self):
         a = p.BUILD + "x y:x$z"
         line = f"build {p.ninja_path(a)} | {p.OTA}: rule input"
