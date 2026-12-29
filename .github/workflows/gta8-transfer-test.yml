@@ -1,0 +1,92 @@
+name: Test split graph and inter-job transfer
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    working-directory: ci-gta8
+    shell: bash
+
+env:
+  AVD_ABI: arm64-v8a
+  D: out/split/arm64-v8a
+  PYTHONDONTWRITEBYTECODE: "1"
+
+jobs:
+  plan:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 8
+    outputs:
+      digest: ${{ steps.emit.outputs.digest }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Exercise partitions and the OTA graph on synthetic inputs
+        run: |
+          python3 scripts/test_gta8_plan.py
+          PYTHONPATH=build-common/python python3 scripts/stage.py --help
+          mkdir -p "$D"
+          echo '{"abi":"arm64-v8a","stages":{"produce":{"parents":{},"exports":["system/selected","system/other"]},"consume":{"parents":{"produce":["system/selected"]},"exports":[]}}}' > "$D/plan.json"
+          tar -C "$D" --zstd -cf "$D/plan.tar.zst" plan.json
+      - id: emit
+        run: python3 -I scripts/handoff.py seal plan
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: gta8-plan-try${{ github.run_attempt }}
+          path: ci-gta8/out/split/arm64-v8a/handoff/
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
+
+  produce:
+    needs: plan
+    runs-on: ubuntu-26.04
+    timeout-minutes: 6
+    env:
+      GTA8_PLAN_SHA256: ${{ needs.plan.outputs.digest }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify the plan from the first runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/handoff.py restore produce
+      - run: |
+          mkdir -p "$D/system"
+          echo "$GITHUB_SHA" > "$D/system/selected"
+          echo "Must be omitted" > "$D/system/other"
+          tar -C "$D" --zstd -cf "$D/produce.tar.zst" system/selected system/other
+          python3 -I scripts/handoff.py seal produce
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: gta8-produce-try${{ github.run_attempt }}
+          path: ci-gta8/out/split/arm64-v8a/handoff/
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
+
+  consume:
+    needs: [plan, produce]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 6
+    env:
+      GTA8_PLAN_SHA256: ${{ needs.plan.outputs.digest }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify and selectively restore the dependency
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/handoff.py restore consume
+      - run: |
+          dir="$D/work/soong-avd-probe/system"
+          test "$(cat "$dir/selected")" = "$GITHUB_SHA"
+          test ! -e "$dir/other"
+          echo 'The staged input matched this commit and the unrelated file was not restored.' >> "$GITHUB_STEP_SUMMARY"
