@@ -66,6 +66,10 @@ jobs:
           df -h "$SPLIT_DIR"
           free -h
 
+      - name: Catch broken paths, missing dependencies and stage mismatches early
+        if: inputs.stage == 'plan'
+        run: python scripts/preflight.py
+
       - name: Restore this run's verified dependencies one at a time
         if: inputs.stage != 'plan'
         env:
