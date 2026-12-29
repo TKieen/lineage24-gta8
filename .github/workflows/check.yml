@@ -1,0 +1,43 @@
+name: Check runner and upstream OTA
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/check.yml
+      - scripts/verify_ota.py
+      - config/source.json
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Record runner capacity
+        shell: bash
+        run: |
+          set -euo pipefail
+          disk=$(df -B1 --output=avail "$GITHUB_WORKSPACE" | tail -1)
+          ram=$(awk '/^MemTotal:/{print $2}' /proc/meminfo)
+          {
+            echo '### Hosted Linux runner'
+            echo "Cores $(nproc), memory $((ram / 1024 / 1024)) GiB, free space $((disk / 1024 / 1024 / 1024)) GiB"
+            echo 'This check does not compile Android.'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          df -h / /mnt "$GITHUB_WORKSPACE"
+      - name: Verify the published gta8 OTA without executing its contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          file=lineage-24.0-20261219-UNOFFICIAL-gta8.zip
+          curl -fsSL --retry 3 -o "$file" "https://github.com/ismail-demirbas/android_device_samsung_gta8common/releases/download/ota-linegeos24-20261219/$file"
+          echo "07c699192880652e8ed8c59969f8edb5457f3134eb558a2db6cda0bca87d14c6  $file" | sha256sum -c -
+          unzip -tqq "$file"
+          unzip -p "$file" META-INF/com/android/metadata > metadata.txt
+          grep -Fx 'ota-type=BLOCK' metadata.txt
+          grep -Fx 'post-sdk-level=37' metadata.txt
+          grep -E '^post-build=samsung/lineage_gta8/gta8:17/' metadata.txt
+          echo 'The upstream ZIP matches its pinned SHA-256, CRCs and Android 17 identity.' >> "$GITHUB_STEP_SUMMARY"
