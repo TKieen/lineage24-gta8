@@ -46,6 +46,8 @@ jobs:
       AVD_ABI: arm64-v8a
       SPLIT_DIR: out/split/arm64-v8a
       BUILD_JOBS: '4'
+      CLANG_FILE: prebuilts__clang__host__linux-x86__clang-r584948b-29182889399818f97baa65ea238c80e8117981eb.tar.gz
+      CLANG_CACHE: gta8-clang-r584948b-29182889399818f97baa65ea238c80e8117981eb-eadc436b808b5f65f063b1adb965f25d657a1781-v1
       PYTHONPATH: build-common/python
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
@@ -116,6 +118,20 @@ jobs:
       - name: Reuse the large public archives
         if: steps.heavy.outputs.cache-hit == 'true'
         run: python3 -I ci/archives.py reuse-extra
+      - name: Restore pinned public Clang only if missing from both source caches
+        id: clang
+        if: inputs.stage != 'verify' && hashFiles(format('ci-gta8/out/source-archives/{0}', env.CLANG_FILE)) == ''
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ci-gta8/out/clang-cache/${{ env.CLANG_FILE }}
+          key: ${{ env.CLANG_CACHE }}
+      - name: Link Clang for normal lock verification
+        if: steps.clang.outputs.cache-hit == 'true'
+        run: |
+          src="out/clang-cache/$CLANG_FILE"
+          [[ -f "$src" && ! -L "$src" && ! -L out/clang-cache ]]
+          mkdir -p out/source-archives
+          ln -- "$src" "out/source-archives/$CLANG_FILE"
       - name: Fetch missing archives and verify inputs once
         if: inputs.stage != 'verify'
         run: |
@@ -205,6 +221,47 @@ jobs:
       - name: Export job matrices and plan
         if: inputs.stage == 'plan'
         run: bash ci/run-debian.sh build
+      - name: Budget Clang only after plan and graph checkpoint
+        id: clang_budget
+        if: inputs.stage == 'plan' && steps.clang.outcome == 'success' && steps.clang.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GRAPH_KEY: gta8-graph-${{ steps.graph_inputs.outputs.key }}
+          SDK_KEY: gta8-sdk-cp2a-v2-${{ steps.sdk_inputs.outputs.digest }}
+        run: |
+          set -euo pipefail
+          src="out/source-archives/$CLANG_FILE"
+          [[ -f "$src" && ! -L "$src" && ! -L out/source-archives ]] || exit 0
+          # The input was lock-verified before the container started. Skip duplicates.
+          [[ "$(stat -c%h "$src")" == 1 && ! -e "out/clang-cache/$CLANG_FILE" ]] || exit 0
+          used=$(gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq .active_caches_size_in_bytes) || exit 0
+          [[ "$used" =~ ^[0-9]+$ ]] || exit 0
+          rows=$(gh api "repos/$GITHUB_REPOSITORY/actions/caches?per_page=100") || exit 0
+          jq -e '.total_count == (.actions_caches | length) and all(.actions_caches[]; (.size_in_bytes|type)=="number" and .size_in_bytes>0)' <<<"$rows" >/dev/null || exit 0
+          present() { jq -e --arg key "$1" 'any(.actions_caches[]; .key==$key and .ref=="refs/heads/main")' <<<"$rows" >/dev/null; }
+          present "$CLANG_CACHE" && exit 0
+          # Refuse to rely on eventually consistent totals or unseen earlier saves.
+          present gta8-inputs-arm64-913c6baa35-v1 && present gta8-large-public-913c6baa35-v1 && present "$SDK_KEY" || exit 0
+          listed=$(jq '[.actions_caches[].size_in_bytes] | add' <<<"$rows")
+          (( listed <= used )) || used=$listed
+          reserve=1450000000
+          if present "$GRAPH_KEY"; then
+            reserve=0
+          elif [[ -s out/graph-cache/receipt.json && -s out/graph-cache/graph.tar.zst ]]; then
+            reserve=$(stat -c%s out/graph-cache/graph.tar.zst)
+          fi
+          bytes=$(stat -c%s "$src")
+          echo "Clang budget: used=$used graph_reserved=$reserve archive=$bytes overhead=33554432" >> "$GITHUB_STEP_SUMMARY"
+          (( bytes > 0 && used + reserve + bytes + 33554432 < 9600000000 )) || exit 0
+          mkdir -p out/clang-cache
+          ln -- "$src" "out/clang-cache/$CLANG_FILE"
+          echo "allowed=yes" >> "$GITHUB_OUTPUT"
+      - name: Save the exact locked compiler archive from plan only
+        if: inputs.stage == 'plan' && steps.clang_budget.outputs.allowed == 'yes'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ci-gta8/out/clang-cache/${{ env.CLANG_FILE }}
+          key: ${{ env.CLANG_CACHE }}
       - name: Compile assigned targets
         if: inputs.stage != 'plan' && inputs.stage != 'verify'
         run: bash ci/run-debian.sh build
