@@ -5,3 +5,25 @@ Personal, unofficial GitHub Actions build recipes for **SM-X205** (`gta8`). The 
 The runner check measures available resources and verifies the developer's [December 19, 2026 release](https://github.com/ismail-demirbas/android_device_samsung_gta8common/releases/tag/ota-linegeos24-20261219). A successful check does not constitute a source build or a device test.
 
 No tablet backups, account credentials or signing keys belong here. This repository has no flashing steps. The SM-X200 Wi-Fi model is outside the target. Firmware compatibility needs independent device testing.
+
+## Current result
+
+**No new ROM ZIP was produced.** The [first source workflow run](https://github.com/TKieen/lineage24-gta8/actions/runs/52520069232) verified the OTA's SHA-256, CRCs and CMS integrity, staged 1,073 declared vendor files and generated the vendor makefiles. The standard runner had 4 CPUs, 15 GiB of RAM and 88 GiB free at the start. The capacity check stopped the job before the full Android sync with 85 GiB remaining. Compilation, linking, signing and output checks have not run. The initial pre-sync project counter showed zero checked-out projects. The script now counts the resolved manifest instead. That reporting change has not been rerun.
+
+## Workflows
+
+- [Runner and upstream checks](.github/workflows/check.yml) measure actual disk and RAM, check the input digest, test ZIP CRCs and inspect the Android version.
+- [Build from source](.github/workflows/build.yml) runs on manual dispatch from `main` on the standard public Ubuntu runner. The workflow uses read-only repository permissions. The compiler never runs on the developer PC.
+- The workflow stops with a failed capacity check if the full sync does not fit the selected budget. This intentionally produces **no ROM artifact**. The 400 GB budget follows [LineageOS build guidance for recent branches](https://lineageos.github.io/lineage_wiki/devices/b0s/build/). It is a planning allowance, not a measured lower bound for gta8. The same guide recommends 64 GB RAM. GitHub limits [hosted jobs](https://docs.github.com/en/actions/reference/limits) to six hours. Rerunning on the same class of runner will usually have the same limitation.
+
+## Input provenance
+
+[Source pins](config/source.json) cover the manifest, device configuration, extraction utilities, vendor configuration, kernel and published base ZIP. Android platform projects may still follow their manifest branches. A successful full sync records the resolved revisions on the runner. A byte-for-byte reproduction of the upstream release is not promised.
+
+The device tree comes from [ismail-demirbas](https://github.com/ismail-demirbas/android_device_samsung_gta8common). The scripts read the LTE vendor image inside the public release offline. Only paths listed in the device tree are staged. The pinned [libwapi.so source](https://github.com/iann404-t/vendor_samsung_gta8_x205/blob/a29b172f915619756205a4d2139d3aed193015a8/proprietary_full/lib/libwapi.so) supplies one file if absent. Third-party binaries remain subject to their owners’ terms. No vendor tree or device backups are committed here.
+
+## Output policy
+
+The target is `lineage_gta8-cp2a-user`, built by `m bacon` with the prebuilt kernel of the LTE device tree. No additional kernel, performance, root, GApps or Bluetooth patches are applied. The output check requires an Android 17 full block OTA, LTE model checks, a matching kernel, a valid ZIP and a matching whole-file signature. CMS verification checks consistency with the embedded certificate. It cannot establish that a particular recovery trusts it.
+
+A successful run uploads the new ROM ZIP directly as a one-day Actions artifact. Compare its SHA-256 with the job summary. Never substitute a source archive or an outer ZIP for an OTA. No successful source build or hardware compatibility is claimed until independently verified.

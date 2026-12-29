@@ -24,7 +24,18 @@ cat > .repo/local_manifests/gta8-build.xml <<EOF
   <extend-project name="LineageOS/android_vendor_lineage" path="vendor/lineage" revision="$(cfg lineage_config_commit)" upstream="refs/heads/lineage-24.0" />
 </manifest>
 EOF
-repo list -p > "$base/projects.txt"
+# Before sync, a plain "repo list" includes only checked-out projects.
+repo manifest -o "$base/planned.xml"
+python3 - "$base/planned.xml" > "$base/projects.txt" <<'PY'
+import sys
+from xml.etree import ElementTree as ET
+tree = ET.parse(sys.argv[1])
+paths = {p.get("path", p.get("name")) for p in tree.iter("project")}
+required = {"build/make", "build/soong", "vendor/lineage", "tools/extract-utils", "prebuilts/extract-tools"}
+if not required.issubset(paths):
+    raise SystemExit(f"Unresolved manifest: {sorted(required-paths)}")
+print("\n".join(sorted(paths)))
+PY
 echo "Planned source projects: $(wc -l < "$base/projects.txt")"
 repo sync -c -j3 --fail-fast --no-clone-bundle --no-tags tools/extract-utils prebuilts/extract-tools vendor/lineage
 test "$(git -C tools/extract-utils rev-parse HEAD)" = "$(cfg extract_utils_commit)"
