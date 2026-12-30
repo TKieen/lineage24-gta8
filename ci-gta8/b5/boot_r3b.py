@@ -43,7 +43,8 @@ def encode_cpio(entries):
         result.extend(bytes(-len(result)%4))
         result.extend(body)
         result.extend(bytes(-len(result)%4))
-    return bytes(result) + bytes(-len(result)%512)
+    # Android mkbootfs pads this newc stream to a 256-byte boundary.
+    return bytes(result) + bytes(-len(result)%256)
 
 
 def repair_cpio(raw):
