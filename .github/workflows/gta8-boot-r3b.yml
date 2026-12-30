@@ -1,0 +1,37 @@
+name: DXJ5 B5 - SM-X205 r3b boot only
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  recovery:
+    if: github.repository == 'TKieen/lineage24-gta8' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: ci-gta8/b5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.14'
+      - name: Repair the r3 first-stage ramdisk and verify its signed boot image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: ci-gta8/b5
+        run: |
+          set -eu
+          sh -n boot-r3b.sh
+          python -E -s -B boot_r3b.py
+      - name: Publish only the guarded boot installer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          archive: false
+          if-no-files-found: error
+          retention-days: 1
+          path: ${{ runner.temp }}/recovery-dxj5/boot-r3b-SM-X205-DXJ5.zip
