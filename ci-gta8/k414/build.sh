@@ -1,0 +1,48 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0
+set -euo pipefail
+test "$PWD" = /work
+export DEBIAN_FRONTEND=noninteractive
+export LANG=C
+apt-get -o Acquire::Retries=3 update -qq
+apt-get install --no-install-recommends -y -qq ca-certificates make gcc g++ git bison flex bc libssl-dev libelf-dev libncurses-dev zlib1g-dev python3 kmod file libtinfo6 rsync cpio lz4 xz-utils zstd zip binutils-aarch64-linux-gnu device-tree-compiler > /tmp/install.log
+mkdir /work/llvm
+tar --zstd -xf neutron.tar.zst -C /work/llvm
+export PATH="/work/llvm/bin:$PATH"
+clang --version
+clang --version | grep -q f42c87ba2c70219b1f4ad1f031a5b6a1ea6603fb
+export CROSS_COMPILE=aarch64-linux-gnu- ARCH=arm64
+export BSP_BUILD_FAMILY=sharkl5Pro BSP_BUILD_ANDROID_OS=y
+export KBUILD_BUILD_USER=gta8 KBUILD_BUILD_HOST=dxj5-lab
+export KBUILD_BUILD_VERSION=1 LOCALVERSION=+
+cd /work/linux
+git config --global --add safe.directory /work/linux
+export DTC_OVERLAY_TEST_EXT="$PWD/tools/mkdtimg/ufdt_apply_overlay"
+export DTC_OVERLAY_VTS_EXT="$PWD/tools/mkdtimg/ufdt_verify_overlay_host"
+python3 ../ci-gta8/k414/prepare.py "$PROFILE"
+git diff --check
+git diff > /work/changes.patch
+args=(O="$PWD/out" BSP_BUILD_DT_OVERLAY=y LLVM=1 ARCH=arm64 CLANG_TRIPLE=aarch64-linux-gnu-)
+make "${args[@]}" gta8xx_eur_open_defconfig
+grep -qx CONFIG_CPU_FREQ_GOV_WALT=y out/.config
+! grep -qE '^CONFIG_(KSU|SUSFS).*=[ym]$' out/.config || exit 1
+grep -qx CONFIG_SPRD_GPU_COOLING_DEVICE=y out/.config
+grep -qx CONFIG_SPRD_HW_CPUFREQ=y out/.config || grep -i 'SPRD.*CPUFREQ' out/.config
+jobs=$(nproc)
+echo "Using $jobs CPUs"
+if ! make "${args[@]}" KBUILD_SYMTYPES=1 -j"$jobs" Image dtbs > /work/build.log 2>&1; then
+    grep -m 30 -E 'error:|fatal:|No rule|Error [0-9]|undefined|not found|killed' /work/build.log || true
+    tail -n 38 /work/build.log
+    exit 1
+fi
+mkdir /work/export
+cp out/arch/arm64/boot/Image out/arch/arm64/boot/dts/sprd/ums512.dtb out/System.map /work/changes.patch /work/export/
+cp out/.config /work/export/kernel.config
+cat out/include/config/kernel.release
+cd /work/export
+printf '%s\n' "$PROFILE" > profile
+for c in 0 1; do fdtget -t u ums512.dtb /cpufreq-clus$c operating-points-T618; done
+sha256sum * > checksums.sha256
+cat checksums.sha256
+zip -q /work/k414.zip *
+sha256sum /work/k414.zip
