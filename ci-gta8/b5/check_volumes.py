@@ -39,23 +39,31 @@ def fetch(url):
     return retry(read)
 
 
-def r3_inputs():
-    info = metadata(f'artifacts/{ARTIFACT}')
-    require(info['workflow_run']['id'] == 52694249719 and not info['expired']
-            and info['digest'] == 'sha256:' + R3 and info['size_in_bytes'] == LENGTH,
-            'Missing verified r3 artifact')
-    path = Path('r3.zip')
+def download_artifact(artifact, run, size, checksum, path):
+    info = metadata(f'artifacts/{artifact}')
+    require(info['workflow_run']['id'] == run and not info['expired']
+            and info['digest'] == 'sha256:' + checksum and info['size_in_bytes'] == size,
+            'Missing verified input')
 
     def transfer():
-        with api(f'artifacts/{ARTIFACT}/zip') as reply, path.open('wb') as target:
+        with api(f'artifacts/{artifact}/zip') as reply, path.open('wb') as target:
             while chunk := reply.read(4 * 1024**2):
                 target.write(chunk)
-                require(target.tell() <= LENGTH, 'Oversized r3')
-            if target.tell() != LENGTH:
-                raise OSError('Truncated r3')
+                require(target.tell() <= size, 'Oversized artifact')
+            if target.tell() != size:
+                raise OSError('Truncated artifact')
     retry(transfer)
-    require(digest(path) == R3, 'Wrong r3')
-    print('r3 verified. Reusing the original updater and OTA certificate.', flush=True)
+    require(digest(path) == checksum, 'Unexpected artifact hash')
+
+
+def r3_inputs(updater_only=False):
+    path = Path('r3.zip')
+    if updater_only:
+        # The verified image report already contains the byte-identical updater.
+        download_artifact(18225963389, 52717373240, 1167145,
+                          '218e36441405fa6899c0cd7b7110ab8e7cc048fc482089b06808e5b74a2be6fd', path)
+    else:
+        download_artifact(ARTIFACT, 52694249719, LENGTH, R3, path)
     with zipfile.ZipFile(path) as ota:
         updater, cert = ota.read(UPDATER), ota.read(CERT)
     require(hashlib.sha256(updater).hexdigest() ==
@@ -124,7 +132,8 @@ def product_payload():
 
 
 def main():
-    allowed = ([], ['--boot'], ['--check-r3-images'], ['--restore-r3-blocks'], ['--restore-r3-product'])
+    allowed = ([], ['--boot'], ['--check-r3-images'], ['--restore-r3-blocks'],
+               ['--restore-r3-product'])
     require(sys.argv[1:] in allowed, 'Unexpected package')
     check = sys.argv[1][2:] if sys.argv[1:] else 'check-volumes'
     if check == 'boot':
@@ -134,8 +143,22 @@ def main():
     folder = ci_dir()
     folder.mkdir(mode=0o700)
     os.chdir(folder)
-    updater, cert = r3_inputs()
+    updater, cert = r3_inputs(updater_only=not restore)
     os.environ.pop('GH_TOKEN', None)
+    files = {
+        UPDATER: updater,
+        'META-INF/com/google/android/updater-script': (HERE / (check + '.edify')).read_bytes(),
+        'META-INF/com/android/metadata': b'ota-type=BLOCK\npre-device=gta8\nota-required-cache=0\n',
+        script: (HERE / script).read_bytes(),
+    }
+    if restore:
+        files.update(original_blocks())
+    if check == 'restore-r3-product':
+        files.update(product_payload())
+    sign(files, cert, check)
+
+
+def sign(files, cert, check):
     for rel, sha in DEBS.items():
         pkg = Path(rel).name
         Path(pkg).write_bytes(fetch('https://archive.ubuntu.com/ubuntu/pool/universe/' + rel))
@@ -147,16 +170,6 @@ def main():
             '586c1bd5cf96f9358f36b37ea98fef93f4d0a8e3', 'Unexpected test fixture')
     Path('ota.pem').write_bytes(cert)
     Path('testkey.pk8').write_bytes(key)
-    files = {
-        UPDATER: updater,
-        'META-INF/com/google/android/updater-script': (HERE / (check + '.edify')).read_bytes(),
-        'META-INF/com/android/metadata': b'ota-type=BLOCK\npre-device=gta8\nota-required-cache=0\n',
-        script: (HERE / script).read_bytes(),
-    }
-    if restore:
-        files.update(original_blocks())
-    if check == 'restore-r3-product':
-        files.update(product_payload())
     with zipfile.ZipFile('unsigned.zip', 'x', zipfile.ZIP_DEFLATED) as archive:
         for path, data in files.items():
             stored = path in ('product.new.dat.br', 'product.patch.dat')

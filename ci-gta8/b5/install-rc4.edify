@@ -1,0 +1,9 @@
+assert(getprop("ro.product.device") == "gta8" || getprop("ro.build.product") == "gta8" || abort("Expected gta8."));
+assert(getprop("ro.product.vendor.model") == "SM-X205" && getprop("ro.bootloader") == "X205XXS5DXJ5" || abort("Expected SM-X205 DXJ5."));
+ui_print("DXJ5: check RC2, boot and vbmeta first.");
+assert(package_extract_file("install-rc4.sh", "/tmp/gta8-rc4-check.sh"));
+assert(run_program("/system/bin/sh", "/tmp/gta8-rc4-check.sh", "before") == "0" || abort("RC2 target not confirmed. No image written."));
+ui_print("Installing RC4 with authenticated USB ADB only.");
+assert(package_extract_file("recovery.img", "/dev/block/by-name/recovery") || abort("Recovery write error. Stay here."));
+assert(run_program("/system/bin/sh", "/tmp/gta8-rc4-check.sh", "after") == "0" || abort("Recovery readback error. Stay here."));
+ui_print("DXJ5 RC4 SHA-256 verified.");
