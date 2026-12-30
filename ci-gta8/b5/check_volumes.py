@@ -92,10 +92,42 @@ def original_blocks():
     return blocks
 
 
+def product_payload():
+    """Use the exact r3 data, materializing all zeroes even where discard is unreliable."""
+    with zipfile.ZipFile('r3.zip') as ota:
+        payload = ota.read('product.new.dat.br')
+        commands = ota.read('product.transfer.list')
+        require(not ota.read('product.patch.dat'), 'Unexpected product patches')
+    require(hashlib.sha256(payload).hexdigest() ==
+            'd06fc276a07dcec043440fb87dde0b87a0edb794162dc72b3512deda72748062', 'Product data')
+    require(hashlib.sha256(commands).hexdigest() ==
+            '6b39b0c7a2282b749534dbd34e3e74c033cf6ff966381c94d44a8858282ca88f', 'Product ops')
+    lines = commands.decode('ascii').splitlines()
+    require(lines[:4] == ['4', '188858', '0', '0'], 'Unexpected transfer version')
+    spans = []
+    for i in range(4, len(lines)):
+        op, spec = lines[i].split()
+        parts = [int(x) for x in spec.split(',')]
+        require(op in ('new', 'zero', 'erase') and parts[0] == len(parts) - 1
+                and parts[0] % 2 == 0, 'Unexpected operation')
+        spans.extend(zip(parts[1::2], parts[2::2]))
+        if op == 'erase':
+            lines[i] = 'zero ' + spec
+    end = 0
+    for begin, stop in sorted(spans):
+        require(begin == end and stop > begin, 'Gap or overlap')
+        end = stop
+    require(end * 4096 == 2120019968, 'Unexpected product length')
+    lines[1] = str(end)
+    return {'product.new.dat.br': payload, 'product.patch.dat': b'',
+            'product.transfer.list': ('\n'.join(lines) + '\n').encode('ascii')}
+
+
 def main():
-    require(sys.argv[1:] in ([], ['--boot'], ['--restore-r3-blocks']), 'Unexpected package')
-    restore = sys.argv[1:] == ['--restore-r3-blocks']
-    check = 'restore-r3-blocks' if restore else ('check-boot' if sys.argv[1:] else 'check-volumes')
+    allowed = ([], ['--boot'], ['--restore-r3-blocks'], ['--restore-r3-product'])
+    require(sys.argv[1:] in allowed, 'Unexpected package')
+    restore = sys.argv[1:] in allowed[2:]
+    check = sys.argv[1][2:] if restore else ('check-boot' if sys.argv[1:] else 'check-volumes')
     script = 'compare-r3.sh' if restore else check + '.sh'
     folder = ci_dir()
     folder.mkdir(mode=0o700)
@@ -121,9 +153,12 @@ def main():
     }
     if restore:
         files.update(original_blocks())
+    if check == 'restore-r3-product':
+        files.update(product_payload())
     with zipfile.ZipFile('unsigned.zip', 'x', zipfile.ZIP_DEFLATED) as archive:
         for path, data in files.items():
-            archive.writestr(path, data)
+            stored = path in ('product.new.dat.br', 'product.patch.dat')
+            archive.writestr(path, data, zipfile.ZIP_STORED if stored else zipfile.ZIP_DEFLATED)
     cp = 'tools/usr/share/java/*:tools/usr/share/signapk/signapk.jar'
     out = Path(check + '-SM-X205-DXJ5.zip')
     subprocess.run(['java', '-cp', cp, 'com.android.signapk.SignApk', '-w', 'ota.pem',
@@ -135,6 +170,10 @@ def main():
                 'Unexpected members: ' + str(archive.namelist()))
         require(all(archive.read(name) == buf for name, buf in files.items()), 'Payload changed')
         require(archive.read(CERT) == cert, 'OTA identity changed')
+        if check == 'restore-r3-product':
+            require(archive.getinfo('product.new.dat.br').compress_type == zipfile.ZIP_STORED
+                    and archive.getinfo('product.patch.dat').compress_type == zipfile.ZIP_STORED,
+                    'Product streaming format changed')
     blob = out.read_bytes()
     length, magic, comment = struct.unpack('<HHH', blob[-6:])
     require(magic == 65535 and 6 < length <= comment

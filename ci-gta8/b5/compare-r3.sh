@@ -37,7 +37,11 @@ partition() {
     fi
     [ "$(r3_sha256 < "$block")" = "$first" ] || fail "$name package"
     case "$mode" in
-        check)
+        check|prepare-product)
+            if [ "$mode" = prepare-product ] && [ "$name" = product ]; then
+                echo "product size and mapping verified for full restore"
+                return 0
+            fi
             calculated=$({ cat "$block"; dd if="$node" bs=4096 skip=1 2>/dev/null; } | r3_sha256)
             if [ "$calculated" != "$image" ]; then
                 echo "$name candidate SHA-256 $calculated"
@@ -48,6 +52,13 @@ partition() {
         ready)
             [ "$(blockdev --getro "$node")" = 0 ] || fail "$name read-only"
             ;;
+        verify-system|verify-product)
+            if [ "$mode" = "verify-$name" ]; then
+                calculated=$(r3_sha256 < "$node")
+                [ "$calculated" = "$image" ] || fail "$name readback $calculated"
+                echo "$name SHA-256 verified $calculated"
+            fi
+            ;;
         after)
             [ "$(r3_prefix_sha256 "$node" 4096)" = "$first" ] || fail "$name readback"
             echo "$name original first block verified"
@@ -57,7 +68,11 @@ partition() {
 }
 mode=$1
 [ "$2" != "$3" ] || fail "Same device"
-if [ "$mode" = check ]; then
+if [ "$mode" = ready ]; then
+    # Allow ueventd to publish both names after remapping the logical devices.
+    sleep 1
+fi
+if [ "$mode" = check ] || [ "$mode" = prepare-product ]; then
     b=/dev/block/by-name
     [ "$(r3_prefix_sha256 "$b/boot" 67108864)" = 63ccdbb5e255d29e866c8c02164108212cb1e3b3f53e94a780c806e7622d26bd ] || fail "boot"
     [ "$(r3_prefix_sha256 "$b/vbmeta" 12288)" = 390ba96a5c38bdec54dea43ed3ddb927b32ef6ba40172745e54654a6ba75b378 ] || fail "vbmeta"

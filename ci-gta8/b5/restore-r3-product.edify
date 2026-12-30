@@ -1,0 +1,29 @@
+assert(getprop("ro.product.device") == "gta8" || getprop("ro.build.product") == "gta8" || abort("Expected gta8."));
+assert(getprop("ro.product.vendor.model") == "SM-X205" && getprop("ro.bootloader") == "X205XXS5DXJ5" || abort("Expected SM-X205 DXJ5."));
+assert(package_extract_file("compare-r3.sh", "/tmp/gta8-compare.sh"));
+assert(package_extract_file("system.block", "/tmp/gta8-system.block"));
+assert(package_extract_file("product.block", "/tmp/gta8-product.block"));
+ui_print("DXJ5 r3: original product and first system block only.");
+ui_print("Checking r3 and the complete proposed system image.");
+ifelse(run_program("/system/bin/sh", "/tmp/gta8-compare.sh", "prepare-product", map_partition("system"), map_partition("product")) == "0",
+       ui_print(read_file("/tmp/gta8-body-report")),
+       (ui_print(read_file("/tmp/gta8-body-report")); abort("Checks failed. No image written.")));
+assert(unmap_partition("system") && unmap_partition("product") || abort("Unable to remap. No image written."));
+ifelse(run_program("/system/bin/sh", "/tmp/gta8-compare.sh", "ready", map_partition("system"), map_partition("product")) == "0",
+       ui_print("Restoring product from the signed r3 payload."),
+       (ui_print(read_file("/tmp/gta8-body-report")); abort("Targets unavailable. No image written.")));
+show_progress(0.70, 0);
+assert(block_image_update(map_partition("product"), package_extract_file("product.transfer.list"), "product.new.dat.br", "product.patch.dat") || abort("Product write failed. Stay in recovery."));
+ui_print("Checking the complete product image.");
+show_progress(0.15, 0);
+ifelse(run_program("/system/bin/sh", "/tmp/gta8-compare.sh", "verify-product", map_partition("system"), map_partition("product")) == "0",
+       ui_print(read_file("/tmp/gta8-body-report")),
+       (ui_print(read_file("/tmp/gta8-body-report")); abort("Product verification failed. Stay in recovery.")));
+ui_print("Restoring the original 4096-byte system block.");
+assert(package_extract_file("system.block", map_partition("system")) || abort("System block write failed. Stay in recovery."));
+show_progress(0.15, 0);
+ifelse(run_program("/system/bin/sh", "/tmp/gta8-compare.sh", "verify-system", map_partition("system"), map_partition("product")) == "0",
+       ui_print(read_file("/tmp/gta8-body-report")),
+       (ui_print(read_file("/tmp/gta8-body-report")); abort("System verification failed. Stay in recovery.")));
+set_progress(1.0);
+ui_print("r3 product and system SHA-256 verified.");
