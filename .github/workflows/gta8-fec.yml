@@ -1,0 +1,32 @@
+name: DXJ5 B5 - reuse original Android FEC tool
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  host:
+    if: github.repository == 'TKieen/lineage24-gta8' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            ci-gta8/b5
+            config
+      - name: Reuse build 8 host tools and verify the FEC command
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: ci-gta8/b5
+        run: python3 -B -E -s collect_fec.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          archive: false
+          if-no-files-found: error
+          retention-days: 1
+          path: ${{ runner.temp }}/host-fec/gta8-fec.tar.zst
