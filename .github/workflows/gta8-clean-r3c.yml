@@ -1,0 +1,39 @@
+name: DXJ5 B5 - SM-X205 r3c clean package from verified artifacts
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  package:
+    if: github.repository == 'TKieen/lineage24-gta8' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: ci-gta8/b5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Install the pinned Brotli decoder
+        run: |
+          python -m pip install --no-deps 'https://files.pythonhosted.org/packages/ab/fb/0517cea182219d6768113a38167ef6d4eb157a033178cc938033a552ed6d/Brotli-1.1.0-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl#sha256=d0c5516f0aed654134a2fc936325cc2e642f8a0e096d075209672eb321cff408'
+      - name: Package and verify full r3c using the two public OTA artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: ci-gta8/b5
+        run: |
+          set -eu
+          python -E -s -B clean_r3c.py
+      - name: Publish the clean-install ZIP
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          archive: false
+          if-no-files-found: error
+          retention-days: 3
+          path: ${{ runner.temp }}/recovery-dxj5/lineage-24.0-UNOFFICIAL-gta8-r3c-clean-SM-X205-DXJ5.zip
