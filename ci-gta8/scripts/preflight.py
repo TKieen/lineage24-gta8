@@ -81,7 +81,7 @@ def contracts():
           "Product, ABI or release mismatch")
     check(TARGET["kernel"] == "device/samsung/gta8/prebuilts/Image", "Not the LTE kernel")
     check(IMAGE == handoff.OTA == "lineage_gta8-ota.zip", "Unexpected OTA filename")
-    check(plan.OTA == plan.BUILD + str(stage.IMAGE_OUTPUT), "Ninja and export paths disagree")
+    check(plan.OTA == plan.BUILD + stage.IMAGE_OUTPUT.as_posix(), "Ninja and export paths disagree")
     check(plan.TARGET_FILES.endswith("/lineage_gta8-target_files.zip.list"), "Wrong target_files marker")
     runner = (ROOT/"scripts/build.sh").read_text()
     check("otapackage" in runner and "emu_img_zip" not in runner, "Wrong packaging goal")

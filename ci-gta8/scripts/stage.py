@@ -474,6 +474,14 @@ def save_plan(destination: Path) -> None:
         graph = read_graph(dot)
     validations = set((GRAPH / "validations.txt").read_text().splitlines())
     plan = write_plan(graph, validations, GRAPH / "manifests", ENTRY, PLAN)
+    if (STATE / "profile-dxj5").exists():
+        # Fail before scheduling compilation if the build no longer uses
+        # the precise packaging command supported by the DXJ5 profile.
+        import sys
+        sys.path.insert(0, str(ROOT / "b5"))
+        from dxj5_avb import check_recipe
+        check_recipe((PLAN / "manifests/build-lineage_gta8.ninja").read_bytes())
+        print("DXJ5 image recipe confirmed before dispatching the build stages.", flush=True)
     configured = GRAPH / "configured.tar.zst"
     members = subprocess.check_output(["tar", "-tf", configured, "-I", "zstd"], text=True)
     missing = {

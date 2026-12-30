@@ -249,18 +249,22 @@ def verify_zip(tool,path):
             factory_public_key_sha256=OEM_KEY,stock_images_in_zip=False,actual_boot_tested=False),sort_keys=True))
 
 
+def check_recipe(data):
+    rules=[line for line in data.splitlines() if ANCHOR.encode() in line]
+    require(len(rules)==1 and sha(rules[0])==ORDER, 'Not the verified run 8 image recipe')
+    require(data.count(ANCHOR.encode())==1,'Ambiguous package command')
+
+
 def prepare(work):
     manifest=work/'manifests/build-lineage_gta8.ninja'
     data=manifest.read_bytes()
-    rules=[line for line in data.splitlines() if ANCHOR.encode() in line]
-    require(len(rules)==1 and sha(rules[0])==ORDER, 'Not the verified run 8 image recipe')
+    check_recipe(data)
     dest=work/'dxj5'
     dest.mkdir()
     for f in ('dxj5_avb.py','dxj5-public-avb.json'):
         shutil.copyfile(THIS/f,dest/f)
     call='( /usr/bin/python3 -I -B /mnt/work/dxj5/dxj5_avb.py build ) && (find '
     replacement=ANCHOR.removesuffix('(find ')+call
-    require(data.count(ANCHOR.encode())==1,'Ambiguous package command')
     manifest.write_bytes(data.replace(ANCHOR.encode(),replacement.encode()))
     print('Pinned DXJ5 signing step inserted after add_img_to_target_files and before OTA generation.')
 

@@ -78,7 +78,7 @@ jobs:
         if: inputs.dxj5_b5
         run: |
           set -euo pipefail
-          [[ "$STAGE" == image || "$STAGE" == verify ]]
+          [[ "$STAGE" == plan || "$STAGE" == image || "$STAGE" == verify ]]
           curl --fail --silent --show-error --location --retry 3 --max-time 60 \
             'https://raw.githubusercontent.com/LineageOS/android_external_avb/01ecfc9c3df4fbe3e785185742f3313252e70a18/avbtool.py' \
             -o "$SPLIT_DIR/avbtool.py"
@@ -300,10 +300,10 @@ jobs:
           test "$(jq -r .kind "$SPLIT_DIR/check.json")" = source-build
           jq -e '.cms_integrity and .x205_only and .signed_vbmeta_header and .full_dynamic_layout' "$SPLIT_DIR/check.json" >/dev/null
           echo "Full OTA SHA-256 $(jq -r .sha256 "$SPLIT_DIR/check.json")" >> "$GITHUB_STEP_SUMMARY"
-          echo 'Static checks only. Device boot, AVB chain, recovery trust and firmware compatibility are untested.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Static checks only. Device boot, bootloader key acceptance, recovery trust and driver loading are untested.' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify signed DXJ5 physical chains, dynamic hashtrees and firmware guard
-        if: inputs.dxj5_b5
+        if: inputs.dxj5_b5 && (inputs.stage == 'image' || inputs.stage == 'verify')
         run: |
           set -euo pipefail
           python -I -B b5/dxj5_avb.py verify --avbtool "$SPLIT_DIR/avbtool.py" \

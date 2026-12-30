@@ -4,6 +4,11 @@ name: Split LineageOS 24 OTA for SM-X205
 
 on:
   workflow_dispatch:
+    inputs:
+      dxj5_b5:
+        description: 'Use the SM-X205 X205XXS5DXJ5 r2 profile for this full source run'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -19,6 +24,7 @@ jobs:
     uses: ./.github/workflows/gta8-stage.yml
     with:
       stage: plan
+      dxj5_b5: ${{ inputs.dxj5_b5 }}
 
   prepare:
     needs: plan
@@ -140,6 +146,7 @@ jobs:
     uses: ./.github/workflows/gta8-stage.yml
     with:
       stage: image
+      dxj5_b5: ${{ inputs.dxj5_b5 }}
       plan_digest: ${{ needs.plan.outputs.plan_digest }}
 
   verify:
@@ -147,4 +154,5 @@ jobs:
     uses: ./.github/workflows/gta8-stage.yml
     with:
       stage: verify
+      dxj5_b5: ${{ inputs.dxj5_b5 }}
       plan_digest: ${{ needs.plan.outputs.plan_digest }}
