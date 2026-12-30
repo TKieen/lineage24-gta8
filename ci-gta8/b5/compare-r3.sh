@@ -9,11 +9,11 @@ fail() {
     echo "STOP $1"
     exit 1
 }
-hash() {
+r3_sha256() {
     sha256sum | cut -c 1-64
 }
-prefix() {
-    head -c "$2" "$1" 2>/dev/null | hash
+r3_prefix_sha256() {
+    head -c "$2" "$1" 2>/dev/null | r3_sha256
 }
 partition() {
     case "$1" in
@@ -35,10 +35,10 @@ partition() {
     if grep -qE "^($node|/dev/block/mapper/$name) | /(mnt/)?$name " /proc/mounts; then
         fail "$name mounted"
     fi
-    [ "$(hash < "$block")" = "$first" ] || fail "$name package"
+    [ "$(r3_sha256 < "$block")" = "$first" ] || fail "$name package"
     case "$mode" in
         check)
-            calculated=$({ cat "$block"; dd if="$node" bs=4096 skip=1 2>/dev/null; } | hash)
+            calculated=$({ cat "$block"; dd if="$node" bs=4096 skip=1 2>/dev/null; } | r3_sha256)
             if [ "$calculated" != "$image" ]; then
                 echo "$name candidate SHA-256 $calculated"
                 return 1
@@ -49,7 +49,7 @@ partition() {
             [ "$(blockdev --getro "$node")" = 0 ] || fail "$name read-only"
             ;;
         after)
-            [ "$(prefix "$node" 4096)" = "$first" ] || fail "$name readback"
+            [ "$(r3_prefix_sha256 "$node" 4096)" = "$first" ] || fail "$name readback"
             echo "$name original first block verified"
             ;;
         *) fail "Invalid operation" ;;
@@ -59,9 +59,9 @@ mode=$1
 [ "$2" != "$3" ] || fail "Same device"
 if [ "$mode" = check ]; then
     b=/dev/block/by-name
-    [ "$(prefix "$b/boot" 67108864)" = 63ccdbb5e255d29e866c8c02164108212cb1e3b3f53e94a780c806e7622d26bd ] || fail "boot"
-    [ "$(prefix "$b/vbmeta" 12288)" = 390ba96a5c38bdec54dea43ed3ddb927b32ef6ba40172745e54654a6ba75b378 ] || fail "vbmeta"
-    [ "$(prefix "$b/recovery" 67108864)" = cf04f023add70546e373e1f82c6843310101fc67f447dd088fdf391a0a01e407 ] || fail "recovery"
+    [ "$(r3_prefix_sha256 "$b/boot" 67108864)" = 63ccdbb5e255d29e866c8c02164108212cb1e3b3f53e94a780c806e7622d26bd ] || fail "boot"
+    [ "$(r3_prefix_sha256 "$b/vbmeta" 12288)" = 390ba96a5c38bdec54dea43ed3ddb927b32ef6ba40172745e54654a6ba75b378 ] || fail "vbmeta"
+    [ "$(r3_prefix_sha256 "$b/recovery" 67108864)" = cf04f023add70546e373e1f82c6843310101fc67f447dd088fdf391a0a01e407 ] || fail "recovery"
     echo "Verified r3 boot, vbmeta and RC2."
 fi
 errors=0
