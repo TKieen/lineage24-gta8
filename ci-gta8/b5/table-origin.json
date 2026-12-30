@@ -1,0 +1,61 @@
+{
+  "ap_file": "AP_X205XXS5DXJ5_X205XXS5DXJ5_MQB87759603_REV00_user_low_ship_MULTI_CERT_meta_OS14.tar.md5",
+  "board": "SRPUI28A005",
+  "build": "X205XXS5DXJ5",
+  "dtbo_avb_slot": 1,
+  "model": "SM-X205",
+  "overlays": [
+    {
+      "bytes": 165243,
+      "id": 4352,
+      "index": 0,
+      "offset": 192,
+      "revision": 0,
+      "sha256": "aadf5d111a15fca4da68d70b3cf07905d9f07cf0f8ac6b2faf633390135f33f2"
+    },
+    {
+      "bytes": 34001,
+      "id": 6400,
+      "index": 1,
+      "offset": 165435,
+      "revision": 0,
+      "sha256": "dedb8b1784fef6defce0b151daee0af0285596d991358e5d8a6dbc4c4c9d6478"
+    },
+    {
+      "bytes": 165546,
+      "id": 4352,
+      "index": 2,
+      "offset": 199436,
+      "revision": 0,
+      "sha256": "1650da6dd89fd15aa6ebd5b23742aa82fe4a9b495688170d6c2c92a3f57e9789"
+    },
+    {
+      "bytes": 34242,
+      "id": 8448,
+      "index": 3,
+      "offset": 364982,
+      "revision": 0,
+      "sha256": "031caa38ec51cb7dc349ed71654e72c23008bc362e6b92e68604df4e244572fb"
+    },
+    {
+      "bytes": 165746,
+      "id": 4352,
+      "index": 4,
+      "offset": 399224,
+      "revision": 0,
+      "sha256": "dbce9e6659b0a77f5dcd95c7f7757fd4c70716235e6f74eebada652488e8ac75"
+    }
+  ],
+  "public_archive_files_sha256": {
+    "dtbo.img": "21edadff69563a3d8b935b8e83e83f16518f1f9c316a3a0036e93981af426611",
+    "recovery.img": "8758ea7558810e0833db271deb268e649a446490ce5ce2b99165866fd3b6b9a6",
+    "vbmeta.img": "63960bc5afa41d1063af108de724cc33c0cea6a9a7044a1b73a38fca6ce273f4"
+  },
+  "public_archive_sha256": "cce58bf6fc7980c1cfa94bbafaeff04524a672a9b80cdf7a09ec21fea07a88da",
+  "recovery_avb_slot": 3,
+  "recovery_dtbo_offset": 30554112,
+  "region": "XEV",
+  "samsung_chain_key_sha256": "b8218ef2127a93701d4f4a575a21c0d61d1e44f6cb1017c7f74fb0690d3e51ce",
+  "table_bytes": 564970,
+  "table_sha256": "fb782cf3b6819844cb00b213f74bf2ca7d408e372948c1cc65d11fcb840b0743"
+}

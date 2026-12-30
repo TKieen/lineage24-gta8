@@ -1,0 +1,48 @@
+name: DXJ5 B5 - SM-X205 recovery only from r2
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: gta8-dxj5-recovery
+  cancel-in-progress: false
+
+jobs:
+  recovery:
+    if: github.repository == 'TKieen/lineage24-gta8' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+        working-directory: ci-gta8/b5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: ci-gta8/b5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.14'
+      - name: Check the exact public XEV DXJ5 recovery DTBO
+        run: python -E -s -B -c 'from recovery_only import check_table; print("DXJ5 table verified", len(check_table()))'
+      - name: Reuse only the verified r2 OTA from run 52678766933
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -E -s -B recovery_inputs.py source
+      - name: Check pinned Android tools and r2 public key identity
+        run: python -E -s -B recovery_inputs.py tools
+      - name: Reproduce r2 then assemble and independently unpack the signed DXJ5 recovery
+        run: python -E -s -B recovery_only.py
+      - name: Publish only the verified raw recovery image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          archive: false
+          path: ${{ runner.temp }}/recovery-dxj5/publish/lineage-24.0-recovery-gta8-SM-X205-DXJ5-B5-r2-RC1.img
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
