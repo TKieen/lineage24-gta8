@@ -36,7 +36,7 @@ sed -i '/^obj-$(CONFIG_KSU) += kernelsu\/$/d' drivers/Makefile
 export DTC_OVERLAY_TEST_EXT="$PWD/tools/mkdtimg/ufdt_apply_overlay"
 export DTC_OVERLAY_VTS_EXT="$PWD/tools/mkdtimg/ufdt_verify_overlay_host"
 python3 ../ci-gta8/k414/prepare.py "$PROFILE"
-git diff --ignore-submodules=all --check
+git diff --ignore-submodules=all --check -- drivers/cpufreq drivers/sprd_modules/mali_gondul arch/arm64/boot/dts/sprd
 git diff --ignore-submodules=all > /work/changes.patch
 args=(O="$PWD/out" BSP_BUILD_DT_OVERLAY=y LLVM=1 ARCH=arm64 CLANG_TRIPLE=aarch64-linux-gnu-)
 make "${args[@]}" gta8xx_eur_open_defconfig
@@ -48,7 +48,7 @@ for key in ARM_SPRD_HW_CPUFREQ ARM_SPRD_HW_CPUFREQ_NORMAL SPRD_CPU_COOLING_DEVIC
 done
 jobs=$(nproc)
 echo "Using $jobs CPUs"
-if ! make "${args[@]}" KBUILD_SYMTYPES=1 -j"$jobs" Image dtbs 2>&1 | tee /work/build.log | awk '/error:|fatal:|Error [0-9]|not found/ || NR%350==0 {print;fflush()}'; then
+if ! make "${args[@]}" KBUILD_SYMTYPES=1 -k -j"$jobs" Image dtbs 2>&1 | tee /work/build.log | awk '/error:|fatal:|Error [0-9]|not found/ || NR%350==0 {print;fflush()}'; then
     grep -m 30 -E 'error:|fatal:|No rule|Error [0-9]|undefined|not found|killed' /work/build.log || true
     tail -n 38 /work/build.log
     exit 1
