@@ -17,13 +17,26 @@ export KBUILD_BUILD_USER=gta8 KBUILD_BUILD_HOST=dxj5-lab
 export KBUILD_BUILD_VERSION=1 LOCALVERSION=+
 cd /work/linux
 git config --global --add safe.directory /work/linux
+sed -i '/^source "fs\/nomount\/Kconfig"$/d' fs/Kconfig
+sed -i '/^obj-$(CONFIG_NOMOUNT) += nomount\/$/d' fs/Makefile
+# The source includes a developer-local symlink, repeated four times in Kbuild.
+wg=3d3c92b4711b42169137b2ddf42ed4382e2babdf
+git init -q wireguard-linux-compat
+git -C wireguard-linux-compat fetch --depth=1 https://github.com/WireGuard/wireguard-linux-compat.git "$wg"
+git -C wireguard-linux-compat checkout -q --detach "$wg"
+test -L net/wireguard
+ln -sfn ../wireguard-linux-compat/src net/wireguard
+for f in net/Kconfig net/Makefile; do
+    awk '/wireguard/ && seen[$0]++ {next} {print}' "$f" > "$f.clean"
+    mv "$f.clean" "$f"
+done
 sed -i '/^source "drivers\/kernelsu\/Kconfig"$/d' drivers/Kconfig
 sed -i '/^obj-$(CONFIG_KSU) += kernelsu\/$/d' drivers/Makefile
 export DTC_OVERLAY_TEST_EXT="$PWD/tools/mkdtimg/ufdt_apply_overlay"
 export DTC_OVERLAY_VTS_EXT="$PWD/tools/mkdtimg/ufdt_verify_overlay_host"
 python3 ../ci-gta8/k414/prepare.py "$PROFILE"
-git diff --check
-git diff > /work/changes.patch
+git diff --ignore-submodules=all --check
+git diff --ignore-submodules=all > /work/changes.patch
 args=(O="$PWD/out" BSP_BUILD_DT_OVERLAY=y LLVM=1 ARCH=arm64 CLANG_TRIPLE=aarch64-linux-gnu-)
 make "${args[@]}" gta8xx_eur_open_defconfig
 grep -qx CONFIG_CPU_FREQ_GOV_WALT=y out/.config
