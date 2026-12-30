@@ -6,12 +6,15 @@ export DEBIAN_FRONTEND=noninteractive
 export LANG=C
 apt-get -o Acquire::Retries=3 update -qq
 apt-get install --no-install-recommends -y -qq ca-certificates make gcc g++ git bison flex bc libssl-dev libelf-dev libncurses-dev zlib1g-dev python3 kmod file libtinfo6 rsync cpio lz4 xz-utils zstd zip binutils-aarch64-linux-gnu device-tree-compiler > /tmp/install.log
+apt-get install --no-install-recommends -y -qq pahole
+pahole --version
 mkdir /work/llvm
 tar --zstd -xf neutron.tar.zst -C /work/llvm
 export PATH="/work/llvm/bin:$PATH"
 clang --version
 clang --version | grep -q f42c87ba2c70219b1f4ad1f031a5b6a1ea6603fb
 export CROSS_COMPILE=aarch64-linux-gnu- ARCH=arm64
+export LLVM_OBJCOPY=llvm-objcopy
 export BSP_BUILD_FAMILY=sharkl5Pro BSP_BUILD_ANDROID_OS=y
 export KBUILD_BUILD_USER=gta8 KBUILD_BUILD_HOST=dxj5-lab
 export KBUILD_BUILD_VERSION=1 LOCALVERSION=+
@@ -55,6 +58,7 @@ if ! make "${args[@]}" KBUILD_SYMTYPES=1 -k -j"$jobs" Image dtbs 2>&1 | tee /wor
 fi
 mkdir /work/export
 cp out/arch/arm64/boot/Image out/arch/arm64/boot/dts/sprd/ums512.dtb out/System.map /work/changes.patch /work/export/
+test -s /work/export/Image
 cp out/.config /work/export/kernel.config
 cat out/include/config/kernel.release
 cd /work/export

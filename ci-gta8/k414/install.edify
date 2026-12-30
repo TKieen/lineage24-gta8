@@ -1,0 +1,8 @@
+assert(getprop("ro.product.device") == "gta8" || getprop("ro.build.product") == "gta8" || abort("Expected gta8."));
+ui_print("DXJ5 B5 @NAME@ - verify RC4, board, boot and vbmeta");
+assert(package_extract_file("verify.sh", "/tmp/k414-verify.sh"));
+assert(run_program("/system/bin/sh", "/tmp/k414-verify.sh", "before") == "0" || abort("Target check failed. No image written."));
+ui_print("Writing boot only. Keep USB connected.");
+assert(package_extract_file("boot.img", "/dev/block/by-name/boot") || abort("Boot write failed. Stay in RC4 for rollback."));
+assert(run_program("/system/bin/sh", "/tmp/k414-verify.sh", "after") == "0" || abort("Readback failed. Stay in RC4 for rollback."));
+ui_print("DXJ5 @NAME@ boot SHA-256 verified, vbmeta unchanged.");
