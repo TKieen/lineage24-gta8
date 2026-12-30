@@ -1,0 +1,18 @@
+assert(getprop("ro.product.device") == "gta8" || getprop("ro.build.product") == "gta8" || abort("Expected gta8."));
+assert(getprop("ro.product.vendor.model") == "SM-X205" && getprop("ro.bootloader") == "X205XXS5DXJ5" || abort("Expected SM-X205 DXJ5."));
+assert(package_extract_file("verify-pair.sh", "/tmp/gta8-pair.sh"));
+ui_print("Checking the expected r3b product and VBMeta before @ACTION@.");
+ifelse(run_program("/system/bin/sh", "/tmp/gta8-pair.sh", "check", map_partition("product")) == "0",
+       ui_print(read_file("/tmp/gta8-product-status")),
+       (ui_print(read_file("/tmp/gta8-product-status")); abort("Preflight stopped. No image written.")));
+assert(unmap_partition("product") || abort("Unable to remap product."));
+assert(run_program("/system/bin/sh", "/tmp/gta8-pair.sh", "ready", map_partition("product")) == "0" || abort("Product unavailable. No image written."));
+show_progress(0.6, 0);
+assert(block_image_update(map_partition("product"), package_extract_file("product.transfer.list"), "product.new.dat.br", "product.patch.dat") || abort("Product write failed. Stay in recovery."));
+ifelse(run_program("/system/bin/sh", "/tmp/gta8-pair.sh", "installed", map_partition("product")) == "0",
+       ui_print(read_file("/tmp/gta8-product-status")),
+       (ui_print(read_file("/tmp/gta8-product-status")); abort("Product mismatch. Stay in recovery.")));
+assert(package_extract_file("vbmeta.img", "/dev/block/by-name/vbmeta") || abort("VBMeta write failed. Stay in recovery."));
+assert(run_program("/system/bin/sh", "/tmp/gta8-pair.sh", "final", map_partition("product")) == "0" || abort("VBMeta mismatch. Stay in recovery."));
+set_progress(1.0);
+ui_print("DXJ5 @ACTION@ pair verified.");

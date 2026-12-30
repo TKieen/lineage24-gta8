@@ -1,0 +1,6 @@
+# Temporary USB-only log capture for a private build. Authentication and shell UID remain unchanged.
+on boot
+    setprop sys.usb.config adb
+
+on property:sys.boot_completed=1
+    setprop sys.usb.config ${persist.sys.usb.config:-none}
