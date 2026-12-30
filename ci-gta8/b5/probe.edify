@@ -14,5 +14,6 @@ ifelse(run_program("/system/bin/sh", "/tmp/gta8-pair.sh", "installed", map_parti
        (ui_print(read_file("/tmp/gta8-product-status")); abort("Product mismatch. Stay in recovery.")));
 assert(package_extract_file("vbmeta.img", "/dev/block/by-name/vbmeta") || abort("VBMeta write failed. Stay in recovery."));
 assert(run_program("/system/bin/sh", "/tmp/gta8-pair.sh", "final", map_partition("product")) == "0" || abort("VBMeta mismatch. Stay in recovery."));
+assert(run_program("/system/bin/mkdir", "/tmp/gta8-@ACTION@-verified") == "0" || abort("Verified but unable to report completion. Stay in recovery."));
 set_progress(1.0);
 ui_print("DXJ5 @ACTION@ pair verified.");
