@@ -654,6 +654,9 @@ def build_job(stage: str) -> None:
             sys.path.insert(0, str(ROOT / "b5"))
             from dxj5_avb import prepare as prepare_dxj5_image
             prepare_dxj5_image(WORK)
+            if (STATE / "profile-r3").exists():
+                from r3 import prepare as prepare_r3
+                prepare_r3(WORK, STATE)
     register_guest_links(WORK, [p for paths in info["parents"].values() for p in paths])
     room()
     subprocess.run(["bash", "scripts/build.sh", "stage", stage], env=env, check=True)

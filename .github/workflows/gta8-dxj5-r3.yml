@@ -1,0 +1,31 @@
+name: DXJ5 B5 r3 - SM-X205 OTA with B5 boot and RC1
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: gta8-full-source
+  cancel-in-progress: false
+
+jobs:
+  image:
+    if: github.repository == 'TKieen/lineage24-gta8' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/gta8-stage.yml
+    with:
+      stage: image
+      dxj5_b5: true
+      dxj5_r3: true
+      frozen_image_inputs: true
+      plan_digest: 'bb80e10145a972a75c1636e6e06b541847cd3d6aca0039f4e885b9e3960beb89'
+
+  verify:
+    needs: image
+    uses: ./.github/workflows/gta8-stage.yml
+    with:
+      stage: verify
+      dxj5_b5: true
+      dxj5_r3: true
+      plan_digest: 'bb80e10145a972a75c1636e6e06b541847cd3d6aca0039f4e885b9e3960beb89'

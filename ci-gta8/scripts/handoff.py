@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verified CI transfers and an explicit, digest-pinned image-only recovery path."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 from http.client import IncompleteRead
 import json
@@ -188,19 +189,27 @@ def stream_tar(stream, target, allow):
                 raise
 
 
-def restore_one(stage, row, plan_digest, allow, *, origin=None):
+def download_one(stage, row, local):
+    for attempt in range(4):
+        try:
+            return get_artifact(row, local)
+        except (HTTPError, URLError, TimeoutError, IncompleteRead, ConnectionError) as err:
+            if attempt == 3:
+                raise RuntimeError(f"Could not read '{stage}' artifact ({type(err).__name__})") from None
+            time.sleep(5 * (attempt + 1))
+
+
+def restore_one(stage, row, plan_digest, allow, *, origin=None, download=None):
     check(STAGE.fullmatch(stage), "Bad dependency")
     here = run_info() if origin is None else dict(origin)
     with tempfile.TemporaryDirectory(dir=STATE) as td:
         local = Path(td) / "parent.zip"
-        for attempt in range(4):
-            try:
-                source_attempt = get_artifact(row, local)
-                break
-            except (HTTPError, URLError, TimeoutError, IncompleteRead, ConnectionError) as err:
-                if attempt == 3:
-                    raise RuntimeError(f"Could not read '{stage}' artifact ({type(err).__name__})") from None
-                time.sleep(5 * (attempt + 1))
+        if download is None:
+            source_attempt = download_one(stage, row, local)
+        else:
+            file, future = download
+            source_attempt = future.result()
+            file.replace(local)
         with ZipFile(local) as z:
             member = filename(stage)
             check(sorted(z.namelist()) == sorted([member, "receipt.json"]), "Unexpected artifact members")
@@ -225,6 +234,25 @@ def restore_one(stage, row, plan_digest, allow, *, origin=None):
                 with z.open(member) as f:
                     stream_tar(f, PLAN if stage == "plan" else TREE, allow)
         summary(f"Restored {stage} from attempt {source_attempt}: {proof['bytes']:,} bytes. SHA-256 verified.")
+
+
+def restore_prefetched(parents, catalog, digest, origin):
+    """Overlap up to three verified downloads. Extraction stays strictly serial."""
+    names = [p for p, paths in parents.items() if paths]
+    check(origin is not None and set(names) | {"plan"} == set(catalog), "Frozen inputs required")
+    sizes = sorted((int(catalog[p][1]["size_in_bytes"]) for p in names), reverse=True)
+    room(sum(sizes[:3]))
+    summary(f"Prefetching three inputs at a time. Restoring {len(names)} parents in verified order.")
+    with tempfile.TemporaryDirectory(dir=STATE) as temp, ThreadPoolExecutor(max_workers=3) as pool:
+        active = {}
+        for i, parent in enumerate(names):
+            for name in names[i:i+3]:
+                if name not in active:
+                    check(STAGE.fullmatch(name), "Invalid parent stage")
+                    file = Path(temp) / (name + ".zip")
+                    active[name] = file, pool.submit(download_one, name, catalog[name], file)
+            restore_one(parent, catalog[parent], digest, parents[parent], origin=origin,
+                        download=active.pop(parent))
 
 
 def frozen_image_inputs(stage, digest):
@@ -294,8 +322,12 @@ def restore(stage):
         check(parent not in ("plan", "image", "verify") and parent != stage, "Invalid parent stage")
         check(parent in plan["stages"], "Unknown parent")
         check(set(paths).issubset(plan["stages"][parent]["exports"]), "Dependency is not exported")
-        if paths:
-            restore_one(parent, get(parent), digest, paths, origin=origin)
+    if origin is not None and os.environ.get("GTA8_B5_PREFETCH") == "true":
+        restore_prefetched(parents, catalog, digest, origin)
+    else:
+        for parent, paths in parents.items():
+            if paths:
+                restore_one(parent, get(parent), digest, paths, origin=origin)
     restored = {"stage": stage, "plan": digest}
     (STATE / "restored.json").write_text(json.dumps(restored))
     summary(f"Ready for {stage}. Free space {shutil.disk_usage(STATE).free / 2**30:.2f} GiB.")

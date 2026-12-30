@@ -16,6 +16,9 @@ on:
       dxj5_b5:
         type: boolean
         default: false
+      dxj5_r3:
+        type: boolean
+        default: false
     outputs:
       matrices:
         value: ${{ jobs.stage.outputs.matrices }}
@@ -86,6 +89,12 @@ jobs:
           touch "$SPLIT_DIR/profile-dxj5"
           echo 'Profile X205XXS5DXJ5 B5. No bootloader, modem or Samsung partition images are shipped.' >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Fetch and verify standalone DXJ5 RC1 from its original run
+        if: inputs.dxj5_r3 && inputs.stage == 'image'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -I -B b5/r3.py fetch --state "$SPLIT_DIR"
+
       - name: Catch broken paths, missing dependencies and stage mismatches early
         if: inputs.stage == 'plan'
         run: |
@@ -106,11 +115,12 @@ jobs:
           fi
           bash ci/run-debian.sh start
 
-      - name: Restore verified dependencies one at a time
+      - name: Restore verified inputs in plan order
         if: inputs.stage != 'plan'
         env:
           GH_TOKEN: ${{ github.token }}
           GTA8_FROZEN_IMAGE_INPUTS: ${{ inputs.frozen_image_inputs }}
+          GTA8_B5_PREFETCH: ${{ inputs.dxj5_r3 }}
         run: python -I scripts/handoff.py restore "$STAGE"
 
       - name: Check the restored 32-bit and 64-bit Mali links before downloading sources
@@ -310,8 +320,19 @@ jobs:
             --zip "$SPLIT_DIR/lineage_gta8-ota.zip" | tee "$SPLIT_DIR/dxj5-proof.json"
           jq -e '.flags==0 and .chains=={"boot":2,"prism":9,"optics":10,"socko":11} and .dxj5_gate and (.trees|length)==4' "$SPLIT_DIR/dxj5-proof.json" >/dev/null
           echo 'DXJ5 B5. Signed OEM chains for prism 9, optics 10, socko 11. Direct coverage for the four dynamic partitions. Device boot untested.' >> "$GITHUB_STEP_SUMMARY"
-          if [[ "$STAGE" == verify ]]; then
+          if [[ "$STAGE" == verify && "${{ inputs.dxj5_r3 }}" != true ]]; then
             mv -- "$SPLIT_DIR/lineage_gta8-ota.zip" "$SPLIT_DIR/lineage-24.0-UNOFFICIAL-gta8-SM-X205-DXJ5-B5-r2.zip"
+          fi
+
+      - name: Verify B5 boot, integrated RC1 and unchanged firmware and model guards
+        if: inputs.dxj5_r3
+        run: |
+          set -euo pipefail
+          test -s "$SPLIT_DIR/dxj5-proof.json"
+          python -I -B b5/r3.py verify --zip "$SPLIT_DIR/lineage_gta8-ota.zip" | tee "$SPLIT_DIR/r3-proof.json"
+          echo "R3. Boot SRPUI28A005. Exact RC1 recovery. OTA write targets unchanged. Physical boot untested." >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$STAGE" == verify ]]; then
+            mv -- "$SPLIT_DIR/lineage_gta8-ota.zip" "$SPLIT_DIR/lineage-24.0-UNOFFICIAL-gta8-SM-X205-DXJ5-B5-r3.zip"
           fi
 
       - name: Set build matrices
@@ -339,7 +360,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           archive: false
-          path: ci-gta8/out/split/arm64-v8a/${{ inputs.dxj5_b5 && 'lineage-24.0-UNOFFICIAL-gta8-SM-X205-DXJ5-B5-r2.zip' || 'lineage_gta8-ota.zip' }}
+          path: ci-gta8/out/split/arm64-v8a/${{ inputs.dxj5_r3 && 'lineage-24.0-UNOFFICIAL-gta8-SM-X205-DXJ5-B5-r3.zip' || inputs.dxj5_b5 && 'lineage-24.0-UNOFFICIAL-gta8-SM-X205-DXJ5-B5-r2.zip' || 'lineage_gta8-ota.zip' }}
           if-no-files-found: error
           overwrite: true
           retention-days: 1
