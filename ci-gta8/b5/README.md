@@ -1,5 +1,19 @@
 # SM-X205 XEV · DXJ5 B5 profile
 
+## Standalone recovery RC1
+
+The separate [manual job](../../.github/workflows/gta8-recovery-dxj5.yml) reads only the verified, raw ZIP in artifact `18213240863` from [the successful r2 run](https://github.com/TKieen/lineage24-gta8/actions/runs/52678766933). [Input verification](recovery_inputs.py) checks the repository, run, commit, status, expiry, size and SHA-256 before selecting the original recovery. It stops on expiry and never schedules a full build.
+
+[The image rule](recovery_only.py) uses Android's pinned mkbootimg and avbtool with the public Android development test fixture already used for r2. It first reproduces the original signed image byte for byte. Then it uses board name `SRPUI28A005`, includes an [Android recovery DTBO](https://source.android.com/docs/core/architecture/bootloader/recovery-images) and signs the resulting recovery with unchanged flags and rollback index. It independently unpacks the result, compares each component and verifies the image hash, signature and key identity before uploading a single raw 64 MiB file. There is no kernel, userspace, boot or ROM rebuild.
+
+[Table provenance](table-origin.json) records the exact public XEV Samsung X205XXS5DXJ5 distribution, AP archive members and five entry digests. The 564,970-byte device-tree table in this directory comes from the public firmware's recovery DTBO section. Its bytes also match the Android DT table within that release's dtbo.img. The original Samsung signatures for both source images were checked against the stock verification chains. The table contains no per-device backup data. No complete Samsung image or user backup was uploaded.
+
+The [RC1 run](https://github.com/TKieen/lineage24-gta8/actions/runs/52691804403) used [5d491eb](https://github.com/TKieen/lineage24-gta8/commit/5d491ebf2d052889cd207e1081ec0d31ee32f9c4). The output digest is `a1b74a944d64f9ba2e6dbe7ec08196066efd129944346ec5d1f7a7b3498940d4`. The r2 OTA still contains its prior recovery with board label `SRPUI28B006`. The initial ramdisk is identical in the two recoveries, so matching its individual files cannot identify RC1.
+
+Matching the board label and DTBO does not confer Samsung approval. RC1 has a development signature, lacks the factory SignerVer02 data and uses a different key from Samsung's recovery chain. The image is untested on hardware. No device operation, bootloader update or installation is included.
+
+## Full r2 OTA
+
 This profile reuses the 28 inputs in [the run 8 package lock](../../config/package-8.json). The [manual workflow](../../.github/workflows/gta8-dxj5.yml) only runs the image and verify jobs. Its inputs expire with the original artifacts. No user system image, modem, bootloader or backup is an input to GitHub Actions.
 
 The [r2 workflow run](https://github.com/TKieen/lineage24-gta8/actions/runs/52678766933) used the original compiled files and ran only [image](https://github.com/TKieen/lineage24-gta8/actions/runs/52678766933/job/163027494862) and [verify](https://github.com/TKieen/lineage24-gta8/actions/runs/52678766933/job/163043045334). Inspect the SHA-256 in both job summaries and the [repository overview](../../README.md). The direct OTA has `DXJ5-B5-r2` in its name. The temporary `gta8-image-try1` transfer is only a CI input.

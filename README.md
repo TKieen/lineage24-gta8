@@ -2,6 +2,19 @@
 
 Unofficial personal build for **SM-X205** (`gta8`). Android 17, ARM64 with 32-bit application support. These are build instructions and CI experiments. There are no flashing or bootloader operations in the workflows. Do not use source archives, emulator images or intermediate artifacts as update packages.
 
+## Standalone SM-X205 DXJ5 recovery RC1
+
+The [recovery-only workflow](.github/workflows/gta8-recovery-dxj5.yml) reuses the r2 OTA below. [Run 52691804403](https://github.com/TKieen/lineage24-gta8/actions/runs/52691804403) completed in 2 minutes 37 seconds on one hosted runner. It reproduced the original signed recovery byte for byte, selected board `SRPUI28A005` and embedded all five entries of the public X205XXS5DXJ5 recovery DTBO. The kernel, ramdisk and DTB are unchanged.
+
+| Standalone output | Verified value |
+|---|---|
+| [RC1 image](https://github.com/TKieen/lineage24-gta8/actions/runs/52691804403/artifacts/18216700885) | `lineage-24.0-recovery-gta8-SM-X205-DXJ5-B5-r2-RC1.img` |
+| Size | 67,108,864 bytes |
+| SHA-256 | `a1b74a944d64f9ba2e6dbe7ec08196066efd129944346ec5d1f7a7b3498940d4` |
+| Trust | Same Android development identity as r2. No Samsung signature or physical boot test. |
+
+The r2 ZIP and its older embedded recovery, boot image and top-level vbmeta are unchanged. The raw RC1 image is a separate test candidate. See [provenance, validation and limitations](ci-gta8/b5/README.md#standalone-recovery-rc1) before evaluating it. Actions artifacts expire after one day.
+
 ## DXJ5 B5 build for the SM-X205
 
 [The r2 run](https://github.com/TKieen/lineage24-gta8/actions/runs/52678766933) completed both jobs at [4881c84](https://github.com/TKieen/lineage24-gta8/commit/4881c848a7f451626135c69cfa568b114e17dc08). It reused 28 verified artifacts from build 8. The [DXJ5 profile](ci-gta8/b5/README.md) adds signed verification paths to the retained Samsung partitions `socko`, `prism` and `optics`. The installer requires the exact bootloader property `X205XXS5DXJ5`. There is no Samsung bootloader or modem update in the ZIP.
