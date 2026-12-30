@@ -1,0 +1,27 @@
+name: Finish SM-X205 OTA from verified run 8
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: gta8-full-source
+  cancel-in-progress: false
+
+jobs:
+  image:
+    if: github.repository == 'TKieen/lineage24-gta8' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/gta8-stage.yml
+    with:
+      stage: image
+      frozen_image_inputs: true
+      plan_digest: 'bb80e10145a972a75c1636e6e06b541847cd3d6aca0039f4e885b9e3960beb89'
+
+  verify:
+    needs: image
+    uses: ./.github/workflows/gta8-stage.yml
+    with:
+      stage: verify
+      plan_digest: 'bb80e10145a972a75c1636e6e06b541847cd3d6aca0039f4e885b9e3960beb89'

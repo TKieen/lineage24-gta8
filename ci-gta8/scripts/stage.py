@@ -508,6 +508,38 @@ def stage_workspace(plan: Path, stage: str, work: Path) -> None:
     )
 
 
+def check_mali_links(tree: Path) -> None:
+    """Resolve the two vendor aliases before any filesystem image is signed."""
+    import hashlib
+    vendor = tree / PRODUCT.removeprefix(BUILD) / "vendor"
+    for lib, elf_class, machine in (("lib", 1, 40), ("lib64", 2, 183)):
+        directory = vendor / lib
+        driver = directory / "egl/libGLES_mali.so"
+        if not driver.is_file() or driver.is_symlink() or not driver.resolve().is_relative_to(vendor.resolve()):
+            raise ValueError(f"Missing real Mali driver for {lib}: {driver}")
+        payload = driver.read_bytes()
+        if (payload[:6] != b"\x7fELF" + bytes((elf_class, 1)) or
+                int.from_bytes(payload[18:20], "little") != machine or
+                any(name + b"\0" not in payload for name in (b"clGetPlatformIDs", b"clGetDeviceIDs"))):
+            raise ValueError(f"Unexpected Mali ELF or missing OpenCL interface in {lib}")
+        alias = directory / "libOpenCL.so.1.2"
+        if not alias.is_symlink() or alias.readlink().as_posix() not in {
+                "libGLES_mali.so", "egl/libGLES_mali.so"}:
+            raise ValueError(f"Unexpected X205 OpenCL alias: {alias}")
+        if alias.readlink().as_posix() == "libGLES_mali.so":
+            # The original target does not exist in lib[64]. Only correct this
+            # known symlink, never replace or stub a missing shared library.
+            new_alias = directory / ".gta8-opencl-link"
+            new_alias.symlink_to("egl/libGLES_mali.so")
+            new_alias.replace(alias)
+        for suffix in ("", ".1", ".1.1", ".1.2"):
+            entry = directory / ("libOpenCL.so" + suffix)
+            if not entry.is_symlink() or entry.resolve(strict=True) != driver.resolve(strict=True):
+                raise ValueError(f"OpenCL chain incomplete: {entry}")
+        print(f"Verified {lib} OpenCL aliases -> egl/libGLES_mali.so, SHA-256 {hashlib.sha256(payload).hexdigest()}",
+              flush=True)
+
+
 def register_guest_links(work: Path, paths: list[str]) -> None:
     tree = work / "soong-avd-probe"
     product = PRODUCT.removeprefix(BUILD)
@@ -607,6 +639,8 @@ def build_job(stage: str) -> None:
     # materialize the stage-specific configured files and reduced Ninja manifests.
     stage_workspace(PLAN, stage, WORK)
     tree = WORK / "soong-avd-probe"
+    if stage == "image":
+        check_mali_links(tree)
     register_guest_links(WORK, [p for paths in info["parents"].values() for p in paths])
     room()
     subprocess.run(["bash", "scripts/build.sh", "stage", stage], env=env, check=True)
@@ -624,7 +658,7 @@ def build_job(stage: str) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("build", "matrices", "workspace", "inputs", "source", "tools", "graph"))
+    parser.add_argument("command", choices=("build", "matrices", "workspace", "inputs", "source", "tools", "graph", "vendor-links"))
     parser.add_argument("stage")
     parser.add_argument("--directory", type=Path)
     parser.add_argument("--work", type=Path)
@@ -637,6 +671,11 @@ def main() -> None:
         stage_workspace(args.directory, args.stage, args.work)
         return
     ensure_disk()
+    if args.command == "vendor-links":
+        if args.stage != "image":
+            parser.error("Only the image stage assembles the complete vendor tree")
+        check_mali_links(WORK / "soong-avd-probe")
+        return
     if args.command == "inputs":
         if args.stage == "plan":
             plan_inputs()

@@ -11,7 +11,11 @@ Unofficial personal build for **SM-X205** (`gta8`). Android 17, ARM64 with 32-bi
 3. Schedule small batches of host utilities, generated files, native objects, framework dependencies, applications, installation and partitions. The job count depends on the graph. The plan reserves 8 GiB of free space during monitored stages.
 4. Reassemble the target files, create the full block OTA and independently verify it in another job. The final build target is `lineage_gta8-ota.zip`. A successful verify job publishes this file as a direct one-day Actions artifact. Check its SHA-256 against the job summary.
 
-Stage handoffs are temporary and scoped to the same run. The receiving job checks the plan digest, run, source commit and file checksums. It selects the needed paths from each parent. A failed stage stops downstream assembly. An expired handoff requires a fresh run. Source compilation receives no GitHub token. Keep changes reviewed before running this public workflow.
+The primary workflow uses temporary handoffs scoped to the same run. The receiving job checks the plan digest, run, source commit and file checksums. It selects the needed paths from each parent. A failed stage stops downstream assembly. An expired handoff requires a fresh run. Source compilation receives no GitHub token.
+
+The [image-only workflow](.github/workflows/gta8-package.yml) has one explicit exception for [build 8](https://github.com/TKieen/lineage24-gta8/actions/runs/52569146700). Until those temporary artifacts expire, its image job can use only the 28 [pinned inputs](config/package-8.json) that the original image job restored. It checks the snapshot commit, plan, hardware and source trees, every archive ID, size and SHA-256, then the receipt and compressed payload. Verification still reads only the new image job's output. There is no user-selectable remote run or archive.
+
+The image job corrects the upstream OpenCL aliases in vendor/lib and vendor/lib64. The versioned links now point into egl/ where the actual Mali drivers reside. The job checks ELF class, ARM type and OpenCL entry point names and resolves all eight aliases before building the filesystem images. No driver is replaced.
 
 Source extraction uses up to four CPU processes. Nested Android projects wait for their parent directories. The workflow can run up to ten independent jobs per wave. Long operations report free disk space, available memory and swap every 90 seconds. The Soong bootstrap count (often 286 steps) covers the tool and Android.bp analysis only.
 

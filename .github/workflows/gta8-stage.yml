@@ -10,6 +10,9 @@ on:
       plan_digest:
         type: string
         default: ''
+      frozen_image_inputs:
+        type: boolean
+        default: false
     outputs:
       matrices:
         value: ${{ jobs.stage.outputs.matrices }}
@@ -88,11 +91,16 @@ jobs:
           fi
           bash ci/run-debian.sh start
 
-      - name: Restore this run's verified dependencies one at a time
+      - name: Restore verified dependencies one at a time
         if: inputs.stage != 'plan'
         env:
           GH_TOKEN: ${{ github.token }}
+          GTA8_FROZEN_IMAGE_INPUTS: ${{ inputs.frozen_image_inputs }}
         run: python -I scripts/handoff.py restore "$STAGE"
+
+      - name: Check the restored 32-bit and 64-bit Mali links before downloading sources
+        if: inputs.stage == 'image'
+        run: python scripts/stage.py vendor-links image
 
       - name: Prepare pinned X205 hardware inputs on this runner
         if: inputs.stage != 'verify'

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One-run Android CI artifact handoff. No repository writes or persistent cache."""
+"""Verified CI transfers and an explicit, digest-pinned image-only recovery path."""
 import argparse
 import hashlib
 from http.client import IncompleteRead
@@ -188,9 +188,9 @@ def stream_tar(stream, target, allow):
                 raise
 
 
-def restore_one(stage, row, plan_digest, allow):
+def restore_one(stage, row, plan_digest, allow, *, origin=None):
     check(STAGE.fullmatch(stage), "Bad dependency")
-    here = run_info()
+    here = run_info() if origin is None else dict(origin)
     with tempfile.TemporaryDirectory(dir=STATE) as td:
         local = Path(td) / "parent.zip"
         for attempt in range(4):
@@ -227,6 +227,30 @@ def restore_one(stage, row, plan_digest, allow):
         summary(f"Restored {stage} from attempt {source_attempt}: {proof['bytes']:,} bytes. SHA-256 verified.")
 
 
+def frozen_image_inputs(stage, digest):
+    """Resume the final packaging job from exactly the 28 inputs already used by run 8."""
+    here = run_info()
+    check(stage == "image" and here["repo"] == "TKieen/lineage24-gta8", "Image recovery only")
+    lock = json.loads((ROOT.parent / "config/package-8.json").read_text())
+    check(lock["run"] == "52569146700" and lock["commit"] == "0de4f88633d183f42d6998749a385bf651ed1fe9"
+          and digest == lock["plan"] == "bb80e10145a972a75c1636e6e06b541847cd3d6aca0039f4e885b9e3960beb89",
+          "Unrecognized plan snapshot")
+    for path, expected in lock["source"].items():
+        actual = subprocess.check_output(
+            ["git", "-C", str(ROOT.parent), "rev-parse", "HEAD:" + path_ok(path)],
+            text=True, env={"PATH": "/usr/bin:/bin"}
+        ).strip()
+        check(actual == expected, f"Different build input {path}")
+    check(len(lock["artifacts"]) == 28 and "plan" in lock["artifacts"], "Incomplete packaging inputs")
+    origin = dict(here, run=lock["run"], commit=lock["commit"], attempt=1)
+    rows = {
+        name: (1, dict(id=a["id"], size_in_bytes=a["bytes"], digest="sha256:" + a["sha256"]))
+        for name, a in lock["artifacts"].items()
+    }
+    summary(f"Restoring only exact prior inputs from {origin['run']}, commit {origin['commit']}.")
+    return origin, rows
+
+
 def restore(stage):
     """Only the runner's host reads Actions artifacts; no token enters the build container."""
     STATE.mkdir(parents=True, exist_ok=True)
@@ -234,8 +258,14 @@ def restore(stage):
     digest = os.environ["GTA8_PLAN_SHA256"]
     check(DIGEST.fullmatch(digest) and STAGE.fullmatch(stage), "Bad plan SHA-256 or stage name")
     catalog = {}
+    origin = None
+    if os.environ.get("GTA8_FROZEN_IMAGE_INPUTS") == "true":
+        origin, catalog = frozen_image_inputs(stage, digest)
     def get(name):
         nonlocal catalog
+        if origin is not None:
+            check(name in catalog, "Undeclared frozen input " + name)
+            return catalog[name]
         for attempt in range(4):
             if name in catalog:
                 return catalog[name]
@@ -253,16 +283,19 @@ def restore(stage):
     if stage == "verify":
         restore_one("image", get("image"), digest, None)
         return
-    restore_one("plan", get("plan"), digest, None)
+    restore_one("plan", get("plan"), digest, None, origin=origin)
     plan = json.loads((PLAN / "plan.json").read_text())
     check(plan["abi"] == "arm64-v8a", "Not an arm64-v8a plan")
     parents = plan["stages"][stage]["parents"]
+    if origin is not None:
+        check({p for p, paths in parents.items() if paths} | {"plan"} == set(catalog),
+              "Frozen transfer list differs from the authenticated plan")
     for parent, paths in parents.items():
         check(parent not in ("plan", "image", "verify") and parent != stage, "Invalid parent stage")
         check(parent in plan["stages"], "Unknown parent")
         check(set(paths).issubset(plan["stages"][parent]["exports"]), "Dependency is not exported")
         if paths:
-            restore_one(parent, get(parent), digest, paths)
+            restore_one(parent, get(parent), digest, paths, origin=origin)
     restored = {"stage": stage, "plan": digest}
     (STATE / "restored.json").write_text(json.dumps(restored))
     summary(f"Ready for {stage}. Free space {shutil.disk_usage(STATE).free / 2**30:.2f} GiB.")

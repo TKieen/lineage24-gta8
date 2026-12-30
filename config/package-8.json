@@ -1,0 +1,161 @@
+{
+  "run": "52569146700",
+  "commit": "0de4f88633d183f42d6998749a385bf651ed1fe9",
+  "plan": "bb80e10145a972a75c1636e6e06b541847cd3d6aca0039f4e885b9e3960beb89",
+  "artifacts": {
+    "framework-base-apps": {
+      "id": 18182405050,
+      "bytes": 5804963,
+      "sha256": "04e05e52ffc13e600aa64cc28b726168ae6cd263dbb3fa23feb3dc9120e1402b"
+    },
+    "framework-base-bluetooth": {
+      "id": 18181561386,
+      "bytes": 206363557,
+      "sha256": "42d6776f69ddfeac515d1c1d2651ee9f4bec3c6c5dd339ddbde008e5fd3d0ccb"
+    },
+    "framework-base-external-native": {
+      "id": 18181022602,
+      "bytes": 2645600468,
+      "sha256": "e8a9ba756832c174d22421eb80371c76e97fb18467ad09db290d61b6ae61696c"
+    },
+    "framework-base-framework": {
+      "id": 18181031847,
+      "bytes": 280402568,
+      "sha256": "1f390f00c588fc7698aca46d6b763b1fd77e848a326be8229a49b89e253d7f62"
+    },
+    "framework-base-host-tools": {
+      "id": 18180019424,
+      "bytes": 518962235,
+      "sha256": "cc6133dfe4a759a3127f193a2bede436b1143628177b85c888ec7eeb2b624ad4"
+    },
+    "framework-base-libc": {
+      "id": 18180389034,
+      "bytes": 39486844,
+      "sha256": "fa174e8b22b034628fcee50c0a09e0e92d06967e73336f25bbe1009734c1bc19"
+    },
+    "framework-base-mainline": {
+      "id": 18182100364,
+      "bytes": 42579161,
+      "sha256": "0d37c36537f7b8e2b5067562f03cfc0fa9d09e7af7489764e1c9685a1291a383"
+    },
+    "framework-base-media": {
+      "id": 18180981883,
+      "bytes": 166020065,
+      "sha256": "ca55c52a2ecf8fab88ad1392173eb0f5de76864dc6c6089e48cf18ee8f3512bd"
+    },
+    "framework-base-product-files": {
+      "id": 18181251281,
+      "bytes": 131232,
+      "sha256": "cb989e00853a36f2daaf7f1da253071b699362ca29ebd498c5c567ccb14e8e9a"
+    },
+    "framework-base-system-files": {
+      "id": 18186568623,
+      "bytes": 3881890346,
+      "sha256": "61b3479602a4c90135c88399f7971f7b558429986844381bcac7720ce6166527"
+    },
+    "framework-base-vendor-files": {
+      "id": 18182156301,
+      "bytes": 103824689,
+      "sha256": "5e6963d410a6f43b19ada17432080c9e4661e181d1d7cf2c913c5ff8648de984"
+    },
+    "framework-core-external-native": {
+      "id": 18188933274,
+      "bytes": 38225357,
+      "sha256": "9f8c020f97dcdf0e9d03980579c2d6e075714b355b3d279892c9c39bfa22853b"
+    },
+    "framework-core-host-tools": {
+      "id": 18187287150,
+      "bytes": 173454246,
+      "sha256": "a034262e602521c7efc0af784443ee4c3dae6882eb117920783ffad04928da87"
+    },
+    "framework-core-system-java": {
+      "id": 18191668401,
+      "bytes": 478060261,
+      "sha256": "7e5062cea6d12560f3879384ed17214f18bb425ea4136095b2d604fc8c40f837"
+    },
+    "framework-core-system-native": {
+      "id": 18192346943,
+      "bytes": 980350851,
+      "sha256": "35e101bfbe969caf3f91f0cf5ead707a5b45501a448754d2dc524fae6e8db1a1"
+    },
+    "framework-core-system-shared": {
+      "id": 18187553396,
+      "bytes": 453143627,
+      "sha256": "c549d5a2f4a01d7c98402ccf7f7a31c535fecf6eb966943ccf95b90d0c8713c2"
+    },
+    "framework-core-vendor-files": {
+      "id": 18186318660,
+      "bytes": 315408,
+      "sha256": "c91171832747e02d6622596af4d70a89051cf3665b9d176a5e747632030600a8"
+    },
+    "framework-external-native": {
+      "id": 18193796337,
+      "bytes": 957,
+      "sha256": "dade76202d447b8f9f9851c6fd3fcbcb34365dea8c0aa9f7912fd50eb3417b71"
+    },
+    "framework-media": {
+      "id": 18191879475,
+      "bytes": 740395,
+      "sha256": "7feea5c7f8599077f13373e563f4e325581d61080b274a57fbbc5a7964abeaa6"
+    },
+    "framework-products-apps": {
+      "id": 18197598114,
+      "bytes": 201145764,
+      "sha256": "c1b1a2e9fbaadf15dce00e242fcb44cc8de3bd722fbcafbccda480cc32253b77"
+    },
+    "framework-products-connectivity": {
+      "id": 18196857027,
+      "bytes": 44855647,
+      "sha256": "e1dad26390575ca2647e88647f4fd1d283eb142390a0f374644d5f29ba8ef246"
+    },
+    "framework-products-mainline": {
+      "id": 18196863869,
+      "bytes": 111494311,
+      "sha256": "410bf72f70e70fbbb249dad01dc21d500dfb077bf5ced671b3945171f9878eea"
+    },
+    "framework-products-platform": {
+      "id": 18197146708,
+      "bytes": 279431733,
+      "sha256": "94966fb09e1f8590af0ab441d725b78acda9bb8c55f29c2c428b8ef33454f17f"
+    },
+    "framework-shared": {
+      "id": 18195391998,
+      "bytes": 260672259,
+      "sha256": "0f50a32ae40dd618c3395963a9c29de9351e80876d4b1dbe9891357a3b993d7f"
+    },
+    "install": {
+      "id": 18203721695,
+      "bytes": 423466799,
+      "sha256": "f3db03f8d6a942b1968d5969aa049631444595f56b7a1e500d2f442c50312050"
+    },
+    "partition-boot": {
+      "id": 18204587363,
+      "bytes": 1274037,
+      "sha256": "11a929938d7db3a8fd326265c114f3341eebd9c1d8bdec0cb53fd293f9b95fdf"
+    },
+    "plan": {
+      "id": 18170393385,
+      "bytes": 103758992,
+      "sha256": "74f5c5a58ae8f8f33d2a3c9ec35a85c92c49b8a8cbb35a2a5bba1cd0c84aca60"
+    },
+    "prepare-host-tools": {
+      "id": 18175280440,
+      "bytes": 699538660,
+      "sha256": "4816b1d73fc5dabb80aa144c4a494bcf6e5bf78f6f5e3972dcd9be400a8802c0"
+    }
+  },
+  "source": {
+    "ci-gta8/build-common": "918e98eff7f0f4bd799c6898db0fef59a4853c92",
+    "ci-gta8/ci": "9586bfabdd53cff18efdead1bcb969a2b9d80e49",
+    "ci-gta8/configs": "ae1cd75daeab5605005426d0bbd93072807b39d7",
+    "ci-gta8/locks": "8f589ba37c6289a9cdcebac7f71a0a58263029a6",
+    "ci-gta8/patches": "2382c206ba1727508751a8d68fbd97d6e46910e2",
+    "ci-gta8/tools": "b2b03061b11c86aff1649368321fce0031f43956",
+    "scripts": "0c2a4f7b0855582ba98bf07fec62de09989d6d19",
+    "config/source.json": "16cc6859bf9077354c08ef23e5caf848ef329f62",
+    "ci-gta8/scripts/build.sh": "78bfbe32de4a80a062ff14fc3782f4815615e223",
+    "ci-gta8/scripts/plan.py": "0be6bb22677c6e7bc737e84151369fc9e4435228",
+    "ci-gta8/scripts/source_inputs.py": "8cfee1247fe34207331d761849602ab5ed57f3b3",
+    "ci-gta8/scripts/target.py": "20c3826ce5d61f0e82dd390e9f86d3ea8d99e882"
+  }
+}
