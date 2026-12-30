@@ -4,3 +4,4 @@ ui_print("Checking RC1 partition visibility. No ROM install.");
 assert(package_extract_file("check-volumes.sh", "/tmp/gta8-check.sh"));
 assert(run_program("/system/bin/sh", "/tmp/gta8-check.sh") == "0" || abort("Could not run check."));
 ui_print(read_file("/tmp/gta8-volume-report"));
+ui_print("End of RC1 check.");
