@@ -2,6 +2,19 @@
 
 Unofficial personal build for **SM-X205** (`gta8`). Android 17, ARM64 with 32-bit application support. These are build instructions and CI experiments. There are no flashing or bootloader operations in the workflows. Do not use source archives, emulator images or intermediate artifacts as update packages.
 
+## DXJ5 B5 build for the SM-X205
+
+[The r2 run](https://github.com/TKieen/lineage24-gta8/actions/runs/52678766933) completed both jobs at [4881c84](https://github.com/TKieen/lineage24-gta8/commit/4881c848a7f451626135c69cfa568b114e17dc08). It reused 28 verified artifacts from build 8. The [DXJ5 profile](ci-gta8/b5/README.md) adds signed verification paths to the retained Samsung partitions `socko`, `prism` and `optics`. The installer requires the exact bootloader property `X205XXS5DXJ5`. There is no Samsung bootloader or modem update in the ZIP.
+
+| r2 output | Verified value |
+|---|---|
+| Full recovery OTA | `lineage-24.0-UNOFFICIAL-gta8-SM-X205-DXJ5-B5-r2.zip` |
+| Length | 1,575,246,125 bytes |
+| SHA-256 | `4bf1b6c4e2c637f8a13f74494af89ef4d112ef71fd8aa2b14bc1980edb318a08` |
+| Hardware testing | Pending. The development keys, recovery, driver loading and first boot have no device validation for this build. |
+
+While all pinned artifacts are available, use [DXJ5 packaging](.github/workflows/gta8-dxj5.yml) to repeat the two jobs. After expiry, a future full run can select `dxj5_b5` in [the split workflow](.github/workflows/gta8-split.yml). This optional input defaults to off. It was added after the successful two-job run. Its source build path has only been checked offline against the original plan. The workflow has no automatic fallback to a fresh build.
+
 ## Distributed OTA workflow
 
 [Split LineageOS 24 OTA for SM-X205](https://github.com/TKieen/lineage24-gta8/actions/workflows/gta8-split.yml) is the primary workflow. It runs only by manual dispatch from the main branch. It uses standard Ubuntu GitHub-hosted runners in this public repository. [Build one stage](.github/workflows/gta8-stage.yml) is a reusable workflow called by the parent. No local build or paid runner is required to launch it.
@@ -21,7 +34,7 @@ Source extraction uses up to four CPU processes. Nested Android projects wait fo
 
 An optional checkpoint stores the verified graph, configured inputs and Ninja manifests before scheduling the jobs. A cache hit still runs the projection, stage checks and packaging. The cache key includes the hardware tree digest, source locks and graph generator. An archive above 1.45 GB or a repository cache usage estimate above 9.6 GB skips the checkpoint. The worker handoffs and ROM are excluded from this cache.
 
-## Build and test status
+## Earlier build and test status (r1)
 
 The first full SM-X205 block OTA passed both GitHub Actions verification jobs on December 30, 2026. [Build 8](https://github.com/TKieen/lineage24-gta8/actions/runs/52569146700) completed the first 52 jobs at [0de4f88](https://github.com/TKieen/lineage24-gta8/commit/0de4f88633d183f42d6998749a385bf651ed1fe9). A broken OpenCL symlink stopped image assembly. [Packaging and verification](https://github.com/TKieen/lineage24-gta8/actions/runs/52665884346) then passed at [7305f59](https://github.com/TKieen/lineage24-gta8/commit/7305f590849cf6646535e58a3eafaa4ad863274f), reusing those original inputs with the link correction.
 
@@ -33,7 +46,7 @@ The first full SM-X205 block OTA passed both GitHub Actions verification jobs on
 | Checks | ZIP integrity, OTA certificate and CMS, pinned kernel, Android 17, block layout, X205 installer guard and vbmeta header |
 | Hardware status | Untested on a device. No confirmation of recovery trust, boot or firmware compatibility. |
 
-The Actions download expires after one day. New builds should use the main split workflow. Retain the exact ZIP and its digest separately.
+The Actions download expires after one day. Retain the exact ZIP and its digest separately. This earlier ZIP lacks the DXJ5 verification paths described above.
 
 - [Hardware input check](https://github.com/TKieen/lineage24-gta8/actions/runs/52528365565) exercised public OTA extraction and the device overlay.
 - [Three-job transfer test](https://github.com/TKieen/lineage24-gta8/actions/runs/52529193999) exercised synthetic graphs, metadata integrity and selective extraction on separate runners. It did not build Android.
