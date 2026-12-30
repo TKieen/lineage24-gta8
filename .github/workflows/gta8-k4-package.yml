@@ -1,0 +1,36 @@
+name: DXJ5 - K4 sustained A75 and exact K3 restore for RC4
+on:
+  workflow_dispatch:
+    inputs:
+      kernel_run:
+        required: true
+        type: string
+permissions:
+  actions: read
+  contents: read
+jobs:
+  package:
+    if: github.repository == 'TKieen/lineage24-gta8' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: ci-gta8
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.14'
+      - name: Compare K4 with K3, sign rollback and trial
+        env:
+          TARGET: K4
+          GH_TOKEN: ${{ github.token }}
+          KERNEL_RUN: ${{ inputs.kernel_run }}
+        working-directory: ci-gta8/b5
+        run: python -E -s -B package_k3.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          path: ${{ runner.temp }}/recovery-dxj5/DXJ5-K4.zip
+          archive: false
+          retention-days: 7
+          if-no-files-found: error
