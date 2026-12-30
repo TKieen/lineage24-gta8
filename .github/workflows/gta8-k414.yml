@@ -19,12 +19,11 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: ci-gta8/k414
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: ismail-demirbas/TabA8-Extended-Kernel
-          ref: 5772903422b1624ee1d53c1c0704445d995a77c9
-          path: linux
-          persist-credentials: false
+      - name: Fetch only the kernel tree without optional submodules
+        run: |
+          git init -q linux
+          git -C linux fetch --depth=1 --no-recurse-submodules https://github.com/ismail-demirbas/TabA8-Extended-Kernel.git 5772903422b1624ee1d53c1c0704445d995a77c9
+          git -C linux checkout -q --detach FETCH_HEAD
       - name: Get the same Neutron LLVM as the booted r3b kernel
         run: |
           set -eu

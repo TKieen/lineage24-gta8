@@ -17,6 +17,8 @@ export KBUILD_BUILD_USER=gta8 KBUILD_BUILD_HOST=dxj5-lab
 export KBUILD_BUILD_VERSION=1 LOCALVERSION=+
 cd /work/linux
 git config --global --add safe.directory /work/linux
+sed -i '/^source "drivers\/kernelsu\/Kconfig"$/d' drivers/Kconfig
+sed -i '/^obj-$(CONFIG_KSU) += kernelsu\/$/d' drivers/Makefile
 export DTC_OVERLAY_TEST_EXT="$PWD/tools/mkdtimg/ufdt_apply_overlay"
 export DTC_OVERLAY_VTS_EXT="$PWD/tools/mkdtimg/ufdt_verify_overlay_host"
 python3 ../ci-gta8/k414/prepare.py "$PROFILE"
