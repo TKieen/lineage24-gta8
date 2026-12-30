@@ -57,7 +57,7 @@ def update_contexts(raw):
     return out + bytes(-len(out) % 512)
 
 
-def main():
+def build_image(name, transform):
     root = ci_dir()
     table = check_table()
     original = source(root)
@@ -66,7 +66,7 @@ def main():
     tool = load_tool(root / 'avbtool.py')
     pieces = unpack(root, tool, original, DXJ5)
     ramdisk = pieces / 'ramdisk'
-    cpio = update_contexts(gzip.decompress(ramdisk.read_bytes()))
+    cpio = transform(gzip.decompress(ramdisk.read_bytes()))
     packed = gzip.compress(cpio, compresslevel=9, mtime=0)
     require(0 < len(packed) < 15 * 1024**2, 'Ramdisk does not fit the DXJ5 load window')
     ramdisk.write_bytes(packed)
@@ -91,12 +91,11 @@ def main():
     for item in ('kernel', 'ramdisk', 'recovery_dtbo', 'dtb'):
         require((out/item).read_bytes() == (pieces/item).read_bytes(), 'Changed ' + item)
     require(gzip.decompress((out/'ramdisk').read_bytes()) == cpio, 'Ramdisk round trip failed')
-    target = root / 'publish' / NAME
+    target = root / 'publish' / name
     target.parent.mkdir()
     image.rename(target)
-    print('RC2 verified. Only vendor_file_contexts changed in the ramdisk.')
-    print(NAME, CAPACITY, digest(target))
+    print('Verified recovery image', name, CAPACITY, digest(target))
 
 
 if __name__ == '__main__':
-    main()
+    build_image(NAME, update_contexts)
