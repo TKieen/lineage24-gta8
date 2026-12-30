@@ -31,4 +31,4 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: 1
-          path: ${{ runner.temp }}/recovery-dxj5/publish/lineage-24.0-recovery-gta8-SM-X205-DXJ5-B5-RC3.img
+          path: ${{ runner.temp }}/recovery-dxj5/publish/lineage-24.0-recovery-gta8-SM-X205-DXJ5-B5-RC3b.img

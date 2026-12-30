@@ -4,7 +4,7 @@ from recovery_rc2 import build_image, update_contexts
 from recovery_only import sha
 from recovery_inputs import require
 
-NAME = 'lineage-24.0-recovery-gta8-SM-X205-DXJ5-B5-RC3.img'
+NAME = 'lineage-24.0-recovery-gta8-SM-X205-DXJ5-B5-RC3b.img'
 LOGS = {
     'console': '/sys/fs/pstore/console-ramoops-0',
     'legacy': '/sys/fs/pstore/console-ramoops',
@@ -43,6 +43,11 @@ def collect_logs(rc1):
             # These four private recovery logs use the same file type as last_kmsg.
             for key in LOGS:
                 content += f'/tmp/gta8-previous-{key} -- u:object_r:cache_recovery_file:s0\n'.encode()
+            # Apply the same early-node labelling as RC2 to the two OEM boot inputs
+            # needed for readback. Neither partition is written by this recovery change.
+            content += (b'/dev/block/mmcblk0p(42|43) -b u:object_r:block_device:s0\n'
+                        b'/dev/block/by-name/dtbo -b u:object_r:dtbo_block_device:s0\n'
+                        b'/dev/block/by-name/socko -b u:object_r:mmcblk_device:s0\n')
             touched.append(name)
         header[54:62] = f'{len(content):08x}'.encode()
         dst.extend(header + src[start+110:data] + content)
