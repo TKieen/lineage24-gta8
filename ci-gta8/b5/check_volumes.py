@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Build a narrow non-A/B diagnostic with the original r3 updater, on Actions only."""
+"""Package a pinned DXJ5 diagnostic or the separate r3 block restoration on Actions."""
 import hashlib
 import os
 from pathlib import Path
@@ -65,9 +65,38 @@ def r3_inputs():
     return updater, cert
 
 
+def original_blocks():
+    """Read block zero from the signed r3 non-A/B payload, never from a user device."""
+    import brotli
+    expected = {
+        'system': '61d459ed780278d18a6465d8f9afcf984a4032a17ae90080945983467aacaa2b',
+        'product': '75ee87c43920ae830cb7b817e0e80b6e2d468dc1a3f3a70b37c7e0ea5fb2b240',
+    }
+    blocks = {}
+    with zipfile.ZipFile('r3.zip') as ota:
+        for part, fingerprint in expected.items():
+            ops = ota.read(part + '.transfer.list').decode().splitlines()[4:]
+            first = next(op for op in ops if op.startswith('new '))
+            require(first.split(',')[1] == '0', 'Missing block zero')
+            decoder = brotli.Decompressor()
+            data = b''
+            with ota.open(part + '.new.dat.br') as stream:
+                while len(data) < 4096:
+                    buf = stream.read(16384)
+                    require(buf, 'Unexpected EOF')
+                    data += decoder.process(buf)
+            block = data[:4096]
+            require(len(block) == 4096 and block[1080:1082] == b'\x53\xef' and
+                    hashlib.sha256(block).hexdigest() == fingerprint, 'Wrong ' + part)
+            blocks[part + '.block'] = block
+    return blocks
+
+
 def main():
-    require(sys.argv[1:] in ([], ['--boot']), 'Expected a volume or boot check')
-    check = 'check-boot' if sys.argv[1:] else 'check-volumes'
+    require(sys.argv[1:] in ([], ['--boot'], ['--restore-r3-blocks']), 'Unexpected package')
+    restore = sys.argv[1:] == ['--restore-r3-blocks']
+    check = 'restore-r3-blocks' if restore else ('check-boot' if sys.argv[1:] else 'check-volumes')
+    script = 'compare-r3.sh' if restore else check + '.sh'
     folder = ci_dir()
     folder.mkdir(mode=0o700)
     os.chdir(folder)
@@ -88,8 +117,10 @@ def main():
         UPDATER: updater,
         'META-INF/com/google/android/updater-script': (HERE / (check + '.edify')).read_bytes(),
         'META-INF/com/android/metadata': b'ota-type=BLOCK\npre-device=gta8\nota-required-cache=0\n',
-        check + '.sh': (HERE / (check + '.sh')).read_bytes(),
+        script: (HERE / script).read_bytes(),
     }
+    if restore:
+        files.update(original_blocks())
     with zipfile.ZipFile('unsigned.zip', 'x', zipfile.ZIP_DEFLATED) as archive:
         for path, data in files.items():
             archive.writestr(path, data)
@@ -114,7 +145,7 @@ def main():
     subprocess.run(['openssl', 'cms', '-verify', '-binary', '-inform', 'DER', '-in', 'sig.der',
                     '-content', 'content.bin', '-nointern', '-certfile', 'ota.pem', '-noverify'],
                    stdout=subprocess.DEVNULL, check=True)
-    print('Signed diagnostic', out.name, out.stat().st_size, digest(out))
+    print('Signed OTA package', out.name, out.stat().st_size, digest(out))
 
 
 if __name__ == '__main__':

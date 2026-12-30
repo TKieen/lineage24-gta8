@@ -1,0 +1,20 @@
+assert(getprop("ro.product.device") == "gta8" || getprop("ro.build.product") == "gta8" || abort("Expected gta8."));
+assert(getprop("ro.product.vendor.model") == "SM-X205" && getprop("ro.bootloader") == "X205XXS5DXJ5" || abort("Expected SM-X205 DXJ5."));
+assert(package_extract_file("compare-r3.sh", "/tmp/gta8-compare.sh"));
+assert(package_extract_file("system.block", "/tmp/gta8-system.block"));
+assert(package_extract_file("product.block", "/tmp/gta8-product.block"));
+ui_print("DXJ5 r3: verifying all system and product bytes using the original first blocks.");
+ui_print("Reading 3.9 GB. Keep USB connected.");
+ifelse(run_program("/system/bin/sh", "/tmp/gta8-compare.sh", "check", map_partition("system"), map_partition("product")) == "0",
+       ui_print(read_file("/tmp/gta8-body-report")),
+       (ui_print(read_file("/tmp/gta8-body-report")); abort("Checks failed. No image written.")));
+assert(unmap_partition("system") && unmap_partition("product") || abort("Unable to remap. No image written."));
+ifelse(run_program("/system/bin/sh", "/tmp/gta8-compare.sh", "ready", map_partition("system"), map_partition("product")) == "0",
+       ui_print("Verified targets. Restoring the two original r3 blocks."),
+       (ui_print(read_file("/tmp/gta8-body-report")); abort("Targets unavailable. No image written.")));
+assert(package_extract_file("system.block", map_partition("system")) || abort("System block write failed."));
+assert(package_extract_file("product.block", map_partition("product")) || abort("Product block write failed."));
+ifelse(run_program("/system/bin/sh", "/tmp/gta8-compare.sh", "after", map_partition("system"), map_partition("product")) == "0",
+       ui_print(read_file("/tmp/gta8-body-report")),
+       (ui_print(read_file("/tmp/gta8-body-report")); abort("Readback failed.")));
+ui_print("Original system and product blocks verified.");
