@@ -48,8 +48,9 @@ def digest(path):
 def ci_dir():
     require(os.environ.get('GITHUB_ACTIONS') == 'true' and sys.platform == 'linux'
             and os.environ.get('GITHUB_REPOSITORY') == REPO
-            and os.environ.get('GITHUB_REF') == 'refs/heads/main'
-            and os.environ.get('GITHUB_EVENT_NAME') == 'workflow_dispatch',
+            and os.environ.get('GITHUB_REF') == 'refs/heads/gapps/r3c-nik-rc4-1230'
+            and os.environ.get('GITHUB_EVENT_NAME') == 'push'
+            and os.environ.get('GITHUB_WORKFLOW') == 'SM-X205 r3c - NikGapps Core 17 and RC4 rollback',
             'Run this manual workflow in the intended repository')
     return Path(os.environ['RUNNER_TEMP']).resolve(strict=True) / 'recovery-dxj5'
 

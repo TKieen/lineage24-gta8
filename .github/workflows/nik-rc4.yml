@@ -1,0 +1,41 @@
+name: SM-X205 r3c - NikGapps Core 17 and RC4 rollback
+on:
+  push:
+    branches: ['gapps/r3c-nik-rc4-1230']
+    paths:
+      - '.github/workflows/nik-rc4.yml'
+      - 'ci-gta8/b5/nik*'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  sign:
+    if: github.repository == 'TKieen/lineage24-gta8' && github.ref == 'refs/heads/gapps/r3c-nik-rc4-1230'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: ci-gta8/b5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Install pinned Brotli and verify source selection
+        working-directory: ci-gta8/b5
+        run: |
+          python -m pip install --no-deps 'https://files.pythonhosted.org/packages/ab/fb/0517cea182219d6768113a38167ef6d4eb157a033178cc938033a552ed6d/Brotli-1.1.0-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl#sha256=d0c5516f0aed654134a2fc936325cc2e642f8a0e096d075209672eb321cff408'
+          sh -n nik-guard.sh
+          python -E -s -B nik.py fetch
+      - name: Verify r3c, sign product plus vbmeta and test forward and rollback
+        working-directory: ci-gta8/b5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -E -s -B -u nik.py package
+      - name: Return only the sealed delivery bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          path: ${{ runner.temp }}/recovery-dxj5/nik-r3c.cms
+          if-no-files-found: error
+          archive: false
+          retention-days: 1
