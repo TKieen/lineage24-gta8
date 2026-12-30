@@ -39,11 +39,15 @@ sed -i '/^obj-$(CONFIG_KSU) += kernelsu\/$/d' drivers/Makefile
 export DTC_OVERLAY_TEST_EXT="$PWD/tools/mkdtimg/ufdt_apply_overlay"
 export DTC_OVERLAY_VTS_EXT="$PWD/tools/mkdtimg/ufdt_verify_overlay_host"
 python3 ../ci-gta8/k414/prepare.py "$PROFILE"
-git diff --ignore-submodules=all --check -- drivers/cpufreq drivers/sprd_modules/mali_gondul arch/arm64/boot/dts/sprd
+git diff --ignore-submodules=all --check -- drivers/cpufreq drivers/sprd_modules/mali_gondul arch/arm64/boot/dts/sprd arch/arm64/configs
 git diff --ignore-submodules=all > /work/changes.patch
 args=(O="$PWD/out" BSP_BUILD_DT_OVERLAY=y LLVM=1 ARCH=arm64 CLANG_TRIPLE=aarch64-linux-gnu-)
 make "${args[@]}" gta8xx_eur_open_defconfig
 grep -qx CONFIG_CPU_FREQ_GOV_WALT=y out/.config
+if [[ "$PROFILE" == k3-schedutil ]]; then
+    grep -qx CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y out/.config
+    grep -qx CONFIG_SCHED_WALT=y out/.config
+fi
 ! grep -qE '^CONFIG_(KSU|SUSFS).*=[ym]$' out/.config || exit 1
 grep -qx CONFIG_SPRD_GPU_COOLING_DEVICE=y out/.config
 for key in ARM_SPRD_HW_CPUFREQ ARM_SPRD_HW_CPUFREQ_NORMAL SPRD_CPU_COOLING_DEVICE THERMAL SPRD_THERMAL; do

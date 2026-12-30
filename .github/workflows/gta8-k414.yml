@@ -4,7 +4,7 @@ on:
     inputs:
       profile:
         type: choice
-        options: [gpu950, a75-2184-gpu950]
+        options: [gpu950, a75-2184-gpu950, k3-schedutil]
         default: gpu950
         required: true
 permissions:
