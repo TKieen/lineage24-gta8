@@ -23,6 +23,18 @@ An optional checkpoint stores the verified graph, configured inputs and Ninja ma
 
 ## Build and test status
 
+The first full SM-X205 block OTA passed both GitHub Actions verification jobs on December 30, 2026. [Build 8](https://github.com/TKieen/lineage24-gta8/actions/runs/52569146700) completed the first 52 jobs at [0de4f88](https://github.com/TKieen/lineage24-gta8/commit/0de4f88633d183f42d6998749a385bf651ed1fe9). A broken OpenCL symlink stopped image assembly. [Packaging and verification](https://github.com/TKieen/lineage24-gta8/actions/runs/52665884346) then passed at [7305f59](https://github.com/TKieen/lineage24-gta8/commit/7305f590849cf6646535e58a3eafaa4ad863274f), reusing those original inputs with the link correction.
+
+| Output | Recorded value |
+|---|---|
+| File | `lineage_gta8-ota.zip` |
+| Size | 1,575,247,855 bytes |
+| SHA-256 | `a1d5e05175bd6dc5274a3f2842e435515b4af46fb7b3c61186e63af77af1b18a` |
+| Checks | ZIP integrity, OTA certificate and CMS, pinned kernel, Android 17, block layout, X205 installer guard and vbmeta header |
+| Hardware status | Untested on a device. No confirmation of recovery trust, boot or firmware compatibility. |
+
+The Actions download expires after one day. New builds should use the main split workflow. Retain the exact ZIP and its digest separately.
+
 - [Hardware input check](https://github.com/TKieen/lineage24-gta8/actions/runs/52528365565) exercised public OTA extraction and the device overlay.
 - [Three-job transfer test](https://github.com/TKieen/lineage24-gta8/actions/runs/52529193999) exercised synthetic graphs, metadata integrity and selective extraction on separate runners. It did not build Android.
 - [First distributed build attempt](https://github.com/TKieen/lineage24-gta8/actions/runs/52528907612). See [workflow history](https://github.com/TKieen/lineage24-gta8/actions/workflows/gta8-split.yml) for later attempts. A successful plan alone is insufficient to establish ROM availability.
