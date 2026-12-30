@@ -172,7 +172,9 @@ def sign(files, cert, check):
     Path('testkey.pk8').write_bytes(key)
     with zipfile.ZipFile('unsigned.zip', 'x', zipfile.ZIP_DEFLATED) as archive:
         for path, data in files.items():
-            stored = path in ('product.new.dat.br', 'product.patch.dat')
+            stored = path.endswith(('.new.dat.br', '.patch.dat')) or path in (
+                'META-INF/com/android/metadata', 'META-INF/com/android/metadata.pb'
+            ) and check.startswith('lineage-')
             archive.writestr(path, data, zipfile.ZIP_STORED if stored else zipfile.ZIP_DEFLATED)
     cp = 'tools/usr/share/java/*:tools/usr/share/signapk/signapk.jar'
     out = Path(check + '-SM-X205-DXJ5.zip')
