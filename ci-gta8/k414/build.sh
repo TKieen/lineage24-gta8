@@ -17,6 +17,7 @@ export KBUILD_BUILD_USER=gta8 KBUILD_BUILD_HOST=dxj5-lab
 export KBUILD_BUILD_VERSION=1 LOCALVERSION=+
 cd /work/linux
 git config --global --add safe.directory /work/linux
+git config --global --add safe.directory /work/linux/wireguard-linux-compat
 sed -i '/^source "fs\/nomount\/Kconfig"$/d' fs/Kconfig
 sed -i '/^obj-$(CONFIG_NOMOUNT) += nomount\/$/d' fs/Makefile
 # The source includes a developer-local symlink, repeated four times in Kbuild.
@@ -42,10 +43,12 @@ make "${args[@]}" gta8xx_eur_open_defconfig
 grep -qx CONFIG_CPU_FREQ_GOV_WALT=y out/.config
 ! grep -qE '^CONFIG_(KSU|SUSFS).*=[ym]$' out/.config || exit 1
 grep -qx CONFIG_SPRD_GPU_COOLING_DEVICE=y out/.config
-grep -qx CONFIG_SPRD_HW_CPUFREQ=y out/.config || grep -i 'SPRD.*CPUFREQ' out/.config
+for key in ARM_SPRD_HW_CPUFREQ ARM_SPRD_HW_CPUFREQ_NORMAL SPRD_CPU_COOLING_DEVICE THERMAL SPRD_THERMAL; do
+    grep -qx "CONFIG_$key=y" out/.config
+done
 jobs=$(nproc)
 echo "Using $jobs CPUs"
-if ! make "${args[@]}" KBUILD_SYMTYPES=1 -j"$jobs" Image dtbs > /work/build.log 2>&1; then
+if ! make "${args[@]}" KBUILD_SYMTYPES=1 -j"$jobs" Image dtbs 2>&1 | tee /work/build.log | awk '/error:|fatal:|Error [0-9]|not found/ || NR%350==0 {print;fflush()}'; then
     grep -m 30 -E 'error:|fatal:|No rule|Error [0-9]|undefined|not found|killed' /work/build.log || true
     tail -n 38 /work/build.log
     exit 1
