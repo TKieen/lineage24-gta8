@@ -1,0 +1,106 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Build a narrow non-A/B diagnostic with the original r3 updater, on Actions only."""
+import hashlib
+import os
+from pathlib import Path
+import subprocess
+import urllib.request
+import zipfile
+
+from recovery_inputs import api, ci_dir, digest, metadata, require, retry
+
+HERE = Path(__file__).resolve().parent
+ARTIFACT = 18218841835
+R3 = 'd3f4a9d0281e4f70722f0b9689bd43b937e0766317b683e39486f31ed30da48e'
+LENGTH = 1575416841
+UPDATER = 'META-INF/com/google/android/update-binary'
+CERT = 'META-INF/com/android/otacert'
+KEY_URL = ('https://raw.githubusercontent.com/LineageOS/android_build/'
+           '90d006387398ae6899145e6531a304500cfa0f70/target/product/security/testkey.pk8')
+# Ubuntu jammy archive checksums, no system package installation.
+DEBS = {
+    'a/android-platform-build/signapk_10.0.0+r36-1_all.deb':
+        '90cdc47dc837871c414294568e11d04557a31e8c6ab943e81e7814efabd0b74f',
+    'a/android-platform-tools-apksig/libapksig-java_31.0.2-1_all.deb':
+        'a9a5642874f6330c1d62a9240852b23181d0bd1c47c79c8a014530ec12460d61',
+    'b/bouncycastle/libbcprov-java_1.68-5_all.deb':
+        '42f9d541d060c932f52baa0915c72b6573f216a2795733db9e3e8b0d597822cf',
+    'b/bouncycastle/libbcpkix-java_1.68-5_all.deb':
+        '59927d226f0d906347f8f6c0e60046acb281cfe7cc3250afe7d7313c92ca1ef6',
+}
+
+
+def fetch(url):
+    def read():
+        with urllib.request.urlopen(url, timeout=30) as req:
+            return req.read(4_000_000)
+    return retry(read)
+
+
+def r3_inputs():
+    info = metadata(f'artifacts/{ARTIFACT}')
+    require(info['workflow_run']['id'] == 52694249719 and not info['expired']
+            and info['digest'] == 'sha256:' + R3 and info['size_in_bytes'] == LENGTH,
+            'Missing verified r3 artifact')
+    path = Path('r3.zip')
+
+    def transfer():
+        with api(f'artifacts/{ARTIFACT}/zip') as reply, path.open('wb') as target:
+            while chunk := reply.read(4 * 1024**2):
+                target.write(chunk)
+                require(target.tell() <= LENGTH, 'Oversized r3')
+            if target.tell() != LENGTH:
+                raise OSError('Truncated r3')
+    retry(transfer)
+    require(digest(path) == R3, 'Wrong r3')
+    print('r3 verified. Reusing the original updater and OTA certificate.', flush=True)
+    with zipfile.ZipFile(path) as ota:
+        updater, cert = ota.read(UPDATER), ota.read(CERT)
+    require(hashlib.sha256(updater).hexdigest() ==
+            '0510960df6cfb5b2bce75518ad5c35f39da07dc23727a7cd59ed8e2b976a20f7', 'Updater')
+    require(hashlib.sha256(cert).hexdigest() ==
+            'a4384ba815b9499a5ce349b4e33c1755278873fe2eac150a068823f526e6dbde', 'OTA cert')
+    return updater, cert
+
+
+def main():
+    folder = ci_dir()
+    folder.mkdir(mode=0o700)
+    os.chdir(folder)
+    updater, cert = r3_inputs()
+    os.environ.pop('GH_TOKEN', None)
+    for rel, sha in DEBS.items():
+        pkg = Path(rel).name
+        Path(pkg).write_bytes(fetch('https://archive.ubuntu.com/ubuntu/pool/universe/' + rel))
+        require(digest(Path(pkg)) == sha, 'Unexpected SignApk tool ' + pkg)
+        subprocess.run(['dpkg-deb', '-x', pkg, 'tools'], check=True)
+
+    key = fetch(KEY_URL)  # Public AOSP development key used by our test build.
+    require(hashlib.sha1(b'blob %d\0' % len(key) + key).hexdigest() ==
+            '586c1bd5cf96f9358f36b37ea98fef93f4d0a8e3', 'Unexpected test fixture')
+    Path('ota.pem').write_bytes(cert)
+    Path('testkey.pk8').write_bytes(key)
+    files = {
+        UPDATER: updater,
+        'META-INF/com/google/android/updater-script': (HERE / 'check-volumes.edify').read_bytes(),
+        'META-INF/com/android/metadata': b'ota-type=BLOCK\npre-device=gta8\nota-required-cache=0\n',
+        'check-volumes.sh': (HERE / 'check-volumes.sh').read_bytes(),
+    }
+    with zipfile.ZipFile('unsigned.zip', 'x', zipfile.ZIP_DEFLATED) as archive:
+        for path, data in files.items():
+            archive.writestr(path, data)
+    cp = 'tools/usr/share/java/*:tools/usr/share/signapk/signapk.jar'
+    out = Path('check-volumes-SM-X205-DXJ5.zip')
+    subprocess.run(['java', '-cp', cp, 'com.android.signapk.SignApk', '-w', 'ota.pem',
+                    'testkey.pk8', 'unsigned.zip', str(out)], check=True)
+    with zipfile.ZipFile(out) as archive:
+        allowed = {*files, CERT, 'META-INF/MANIFEST.MF', 'META-INF/CERT.SF', 'META-INF/CERT.RSA'}
+        require(set(archive.namelist()) == allowed and len(archive.namelist()) == len(allowed),
+                'Unexpected members: ' + str(archive.namelist()))
+        require(all(archive.read(name) == buf for name, buf in files.items()), 'Payload changed')
+        require(archive.read(CERT) == cert, 'OTA identity changed')
+    print('Signed diagnostic', out.name, out.stat().st_size, digest(out))
+
+
+if __name__ == '__main__':
+    main()
