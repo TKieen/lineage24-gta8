@@ -13,6 +13,9 @@ on:
       frozen_image_inputs:
         type: boolean
         default: false
+      dxj5_b5:
+        type: boolean
+        default: false
     outputs:
       matrices:
         value: ${{ jobs.stage.outputs.matrices }}
@@ -70,6 +73,18 @@ jobs:
           echo "Free at start $(df --output=avail -BG "$SPLIT_DIR" | tail -1), $(nproc) CPUs." >> "$GITHUB_STEP_SUMMARY"
           df -h "$SPLIT_DIR"
           free -h
+
+      - name: Validate the public Samsung DXJ5 AVB reference and the pinned Android tool
+        if: inputs.dxj5_b5
+        run: |
+          set -euo pipefail
+          [[ "$STAGE" == image || "$STAGE" == verify ]]
+          curl --fail --silent --show-error --location --retry 3 --max-time 60 \
+            'https://raw.githubusercontent.com/LineageOS/android_external_avb/01ecfc9c3df4fbe3e785185742f3313252e70a18/avbtool.py' \
+            -o "$SPLIT_DIR/avbtool.py"
+          python -I -B b5/dxj5_avb.py factory --avbtool "$SPLIT_DIR/avbtool.py"
+          touch "$SPLIT_DIR/profile-dxj5"
+          echo 'Profile X205XXS5DXJ5 B5. No bootloader, modem or Samsung partition images are shipped.' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Catch broken paths, missing dependencies and stage mismatches early
         if: inputs.stage == 'plan'
@@ -287,6 +302,18 @@ jobs:
           echo "Full OTA SHA-256 $(jq -r .sha256 "$SPLIT_DIR/check.json")" >> "$GITHUB_STEP_SUMMARY"
           echo 'Static checks only. Device boot, AVB chain, recovery trust and firmware compatibility are untested.' >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Verify signed DXJ5 physical chains, dynamic hashtrees and firmware guard
+        if: inputs.dxj5_b5
+        run: |
+          set -euo pipefail
+          python -I -B b5/dxj5_avb.py verify --avbtool "$SPLIT_DIR/avbtool.py" \
+            --zip "$SPLIT_DIR/lineage_gta8-ota.zip" | tee "$SPLIT_DIR/dxj5-proof.json"
+          jq -e '.flags==0 and .chains=={"boot":2,"prism":9,"optics":10,"socko":11} and .dxj5_gate and (.trees|length)==4' "$SPLIT_DIR/dxj5-proof.json" >/dev/null
+          echo 'DXJ5 B5. Signed OEM chains for prism 9, optics 10, socko 11. Direct coverage for the four dynamic partitions. Device boot untested.' >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$STAGE" == verify ]]; then
+            mv -- "$SPLIT_DIR/lineage_gta8-ota.zip" "$SPLIT_DIR/lineage-24.0-UNOFFICIAL-gta8-SM-X205-DXJ5-B5-r2.zip"
+          fi
+
       - name: Set build matrices
         id: matrices
         if: inputs.stage == 'plan'
@@ -312,7 +339,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           archive: false
-          path: ci-gta8/out/split/arm64-v8a/lineage_gta8-ota.zip
+          path: ci-gta8/out/split/arm64-v8a/${{ inputs.dxj5_b5 && 'lineage-24.0-UNOFFICIAL-gta8-SM-X205-DXJ5-B5-r2.zip' || 'lineage_gta8-ota.zip' }}
           if-no-files-found: error
           overwrite: true
           retention-days: 1

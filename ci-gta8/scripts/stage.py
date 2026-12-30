@@ -641,6 +641,11 @@ def build_job(stage: str) -> None:
     tree = WORK / "soong-avd-probe"
     if stage == "image":
         check_mali_links(tree)
+        if (STATE / "profile-dxj5").exists():
+            import sys
+            sys.path.insert(0, str(ROOT / "b5"))
+            from dxj5_avb import prepare as prepare_dxj5_image
+            prepare_dxj5_image(WORK)
     register_guest_links(WORK, [p for paths in info["parents"].values() for p in paths])
     room()
     subprocess.run(["bash", "scripts/build.sh", "stage", stage], env=env, check=True)
