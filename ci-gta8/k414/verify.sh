@@ -14,6 +14,7 @@ v=/dev/block/by-name/vbmeta
 [ "$(readlink -f "$v")" = /dev/block/mmcblk0p26 ] || fail_boot vbmeta
 root_hash=$(head -c 12288 "$v" | sha256sum | cut -c 1-64)
 case "$root_hash" in
+    d5eb8b193a23249651a56b42413f48e131388772083f0f306db6b3755c9df49a) ;; # NikGapps Core 17, r3c
     f74646e46335373c3ba455838f2052d4ea9bd2004d11770208510172d49cdfb1|9e45411a04ee65f10020007af92d26db9902cc85d6914fc3814bd28406e451dd) ;;
     *) fail_boot root_hash ;;
 esac

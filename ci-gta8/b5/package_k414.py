@@ -20,7 +20,7 @@ SCRIPT = 'META-INF/com/google/android/updater-script'
 PROFILES = {'K1': 'gpu950', 'K2': 'a75-2184-gpu950'}
 
 
-def get_parts(run, label):
+def get_parts(run, label, *, profile=None):
     job = metadata(f'runs/{run}')
     require(job['repository']['full_name'] == REPO and job['event'] == 'workflow_dispatch'
             and job['head_branch'] == 'main' and job['conclusion'] == 'success'
@@ -37,13 +37,14 @@ def get_parts(run, label):
                 and sum(i.file_size for i in z.infolist()) < 128*1024**2, 'Kernel parts')
         checks = {k:v for v,k in (l.split() for l in z.read('checksums.sha256').decode().splitlines())}
         require(set(checks) == names and all(sha(z.read(k)) == checks[k] for k in names), 'Hashes')
-        require(z.read('profile').decode().strip() == PROFILES[label], 'Kernel profile')
+        expected = profile or PROFILES[label]
+        require(z.read('profile').decode().strip() == expected, 'Kernel profile')
         folder = Path(label)
         folder.mkdir()
         for name in names:
             (folder/name).write_bytes(z.read(name))
     return dict(run=run, commit=job['head_sha'], artifact=item['id'],
-                digest=digest(path), profile=PROFILES[label], files=checks)
+                digest=digest(path), profile=expected, files=checks)
 
 
 def values(dtb, name, prop):
