@@ -33,13 +33,26 @@ def stage(name):
     return member
 
 
-stages = ['framework-core-host-tools', 'framework-base-host-tools', 'prepare-host-tools']
-with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+plan_tar = stage('plan')
+plan = json.loads(subprocess.check_output(['tar','--zstd','-xOf',plan_tar,'plan.json']))
+stages = []
+for name, cfg in plan['stages'].items():
+    targets = [p for p in cfg['exports'] if p.endswith('/bin/fec') or
+               ('host/linux-x86/lib64/' in p and p.endswith('.so'))]
+    if name in lock['artifacts'] and targets:
+        stages.append(name)
+        print(name,len(targets),[p for p in targets if p.endswith('/fec')],flush=True)
+for p in plan['stages']['image']['configured']:
+    if 'fec' in p:
+        print('Configured input',p,flush=True)
+if 'install' not in stages:
+    stages.append('install')
+with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
     for tar in pool.map(stage, stages):
         members = subprocess.check_output(['tar','--zstd','-tf',tar],text=True).splitlines()
         wanted = [n for n in members if n == 'host/linux-x86/bin/fec' or
                   (n.startswith('host/linux-x86/lib64/') and n.endswith('.so'))]
-        print('Matching tools', len(wanted), 'fec:', [n for n in members if n.endswith('/fec')][:8], flush=True)
+        print('Matching tools', tar,len(wanted), 'fec:', [n for n in members if 'fec' in n.lower()][:10], flush=True)
         if wanted:
             require(all('..' not in Path(n).parts for n in wanted), 'Invalid tool path')
             subprocess.run(['tar','--zstd','--no-same-owner','-xf',tar,'--',*wanted],check=True)
