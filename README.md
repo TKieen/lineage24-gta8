@@ -2,6 +2,20 @@
 
 Unofficial personal build for **SM-X205** (`gta8`). Android 17, ARM64 with 32-bit application support. These are build instructions and CI experiments. There are no flashing or bootloader operations in the workflows. Do not use source archives, emulator images or intermediate artifacts as update packages.
 
+## SM-X205 DXJ5 B5 r3
+
+[This run](https://github.com/TKieen/lineage24-gta8/actions/runs/52694249719) at [b355db8](https://github.com/TKieen/lineage24-gta8/tree/b355db8b8d72db5515010f4151a5142d4e023701) reused 28 verified build 8 artifacts and the standalone RC1 image. Only image and verification jobs ran. The [r3 workflow](.github/workflows/gta8-dxj5-r3.yml) requires the pinned, unexpired inputs. It never falls back to a full source build automatically.
+
+| Full block OTA | Verified output |
+|---|---|
+| [Direct artifact](https://github.com/TKieen/lineage24-gta8/actions/runs/52694249719/artifacts/18218841835) | `lineage-24.0-UNOFFICIAL-gta8-SM-X205-DXJ5-B5-r3.zip` |
+| Bytes | 1,575,416,841 |
+| ZIP SHA-256 | `d3f4a9d0281e4f70722f0b9689bd43b937e0766317b683e39486f31ed30da48e` |
+| Boot SHA-256 | `63ccdbb5e255d29e866c8c02164108212cb1e3b3f53e94a780c806e7622d26bd` |
+| Recovery SHA-256 | `a1b74a944d64f9ba2e6dbe7ec08196066efd129944346ec5d1f7a7b3498940d4` |
+
+Both images carry the SRPUI28A005 board name. The kernel, boot ramdisk and DTB remain unchanged. The OTA embeds the exact RC1 recovery and a new vendor patch verified against every byte of RC1. The installer keeps the original model and firmware guards and does not force a recovery write. See [how recovery updates work](ci-gta8/b5/README.md#r3-integration). Device boot, Samsung trust and recovery installation remain untested. Check the full ZIP digest because the internal Android fingerprint is shared with earlier builds.
+
 ## Standalone SM-X205 DXJ5 recovery RC1
 
 The [recovery-only workflow](.github/workflows/gta8-recovery-dxj5.yml) reuses the r2 OTA below. [Run 52691804403](https://github.com/TKieen/lineage24-gta8/actions/runs/52691804403) completed in 2 minutes 37 seconds on one hosted runner. It reproduced the original signed recovery byte for byte, selected board `SRPUI28A005` and embedded all five entries of the public X205XXS5DXJ5 recovery DTBO. The kernel, ramdisk and DTB are unchanged.
@@ -15,7 +29,7 @@ The [recovery-only workflow](.github/workflows/gta8-recovery-dxj5.yml) reuses th
 
 The r2 ZIP and its older embedded recovery, boot image and top-level vbmeta are unchanged. The raw RC1 image is a separate test candidate. See [provenance, validation and limitations](ci-gta8/b5/README.md#standalone-recovery-rc1) before evaluating it. Actions artifacts expire after one day.
 
-## DXJ5 B5 build for the SM-X205
+## Earlier DXJ5 B5 r2 build for the SM-X205
 
 [The r2 run](https://github.com/TKieen/lineage24-gta8/actions/runs/52678766933) completed both jobs at [4881c84](https://github.com/TKieen/lineage24-gta8/commit/4881c848a7f451626135c69cfa568b114e17dc08). It reused 28 verified artifacts from build 8. The [DXJ5 profile](ci-gta8/b5/README.md) adds signed verification paths to the retained Samsung partitions `socko`, `prism` and `optics`. The installer requires the exact bootloader property `X205XXS5DXJ5`. There is no Samsung bootloader or modem update in the ZIP.
 

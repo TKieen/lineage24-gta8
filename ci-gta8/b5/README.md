@@ -1,5 +1,13 @@
 # SM-X205 XEV · DXJ5 B5 profile
 
+## R3 integration
+
+[The two-job workflow](../../.github/workflows/gta8-dxj5-r3.yml) combines [build 8](../../config/package-8.json) with the verified [RC1 artifact](https://github.com/TKieen/lineage24-gta8/actions/runs/52691804403/artifacts/18216700885). The job verifies the original run, commit, digest, exact size, board and five factory overlay digests. It overlaps up to three transfers, then checks and extracts each input in order. No user backup, private key or device data is used.
+
+[The r3 profile](r3.py) changes the normal boot board field to SRPUI28A005, keeps the existing external DTBO arrangement, provides RC1 to the Android target files before [make_recovery_patch](https://github.com/LineageOS/android_build/blob/90d006387398ae6899145e6531a304500cfa0f70/tools/releasetools/make_recovery_patch.py) and then verifies the recovery patch and metadata. The standard non-A/B packaging path regenerates vendor, the normal AVB verification graph and the signed OTA. The ZIP contains the exact RC1 image. Job image verifies the vendor patch maps the new boot image to RC1. Both jobs check the device gate, unchanged physical write policy, boot contents and RC1 digest.
+
+The updater still writes boot, vbmeta and four logical partitions. The existing conditional vendor service can install the recovery from the patch if `persist.vendor.recovery_update=true`. R3 does not set this property or force an additional recovery write. The development key does not provide Samsung production trust. [Run 52694249719](https://github.com/TKieen/lineage24-gta8/actions/runs/52694249719) did not test any tablet, wipe data or change bootloader revision.
+
 ## Standalone recovery RC1
 
 The separate [manual job](../../.github/workflows/gta8-recovery-dxj5.yml) reads only the verified, raw ZIP in artifact `18213240863` from [the successful r2 run](https://github.com/TKieen/lineage24-gta8/actions/runs/52678766933). [Input verification](recovery_inputs.py) checks the repository, run, commit, status, expiry, size and SHA-256 before selecting the original recovery. It stops on expiry and never schedules a full build.
