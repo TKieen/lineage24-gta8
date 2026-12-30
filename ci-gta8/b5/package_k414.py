@@ -51,7 +51,34 @@ def values(dtb, name, prop):
     return list(map(int, data.split()))
 
 
+THERMAL = [('/thermal-zones/soc-thmzone', 'sustainable-power', 3000),
+           ('/thermal-zones/soc-thmzone/trips/trip-point@0', 'temperature', 70000),
+           ('/thermal-zones/soc-thmzone/trips/trip-point@1', 'temperature', 85000)]
+ESCROW = '/reserved-memory/rebootescrow@fff70000'
+
+
+def board_fixups(new, old):
+    # Keep the larger kernel's new reserved area and align its consumer, which
+    # upstream still points into the old 0x81ff0000 region.
+    def write(node, prop, cells):
+        subprocess.run(['fdtput', '-t', 'x', new, node, prop,
+                        *(format(n, 'x') for n in cells)], check=True)
+    reserve = values(new, ESCROW, 'reg')
+    require(reserve == [0,0xfff70000,0,65536] and
+            values(new,'/rebootescrow@0','reg') == [0,0x81ff0000,0,65536], 'Unrecognized escrow')
+    write('/rebootescrow@0','reg',reserve)
+    for node, prop, expected in THERMAL:
+        require(values(old,node,prop) == [expected], 'Unknown stock thermal policy')
+        write(node,prop,[expected])
+
+
 def validate_dt(new, old, label):
+    require(values(new, ESCROW, 'reg') == values(new,'/rebootescrow@0','reg') ==
+            [0,0xfff70000,0,65536], 'Escrow mismatch')
+    require(values(new,'/reserved-memory/ramoops@fff80000','reg') ==
+            [0,0xfff80000,0,262144], 'RC4 pstore location changed')
+    for node, prop, expected in THERMAL:
+        require(values(new,node,prop) == [expected], 'Thermal policy changed')
     is_k2 = label == 'K2'
     big = '/soc/aon/cpudvfs-dev@322a8000/big-core-cluster'
     for node in ('clus0','clus1','scu','periph','gic','atb'):
@@ -93,6 +120,7 @@ def build_image(root, label, old, overlay, original):
             and b'dxj5: GPU mux=4' in image and (b'dxj5: A75 slot 5' in image) == (label == 'K2'),
             'Wrong kernel build')
     new = d/'ums512.dtb'
+    board_fixups(new, old)
     validate_dt(new, old, label)
     merged = d/'merged.dtb'
     subprocess.run(['fdtoverlay', '-i', new, '-o', merged, overlay], check=True)
@@ -173,6 +201,8 @@ def main():
     records['RESTORE-r3b'] = {}
     for label in ['RESTORE-r3b','K1','K2']:
         raw = original if not previous else build_image(root, label, old, overlay, original)
+        if previous:
+            records[label]['packaged_dtb_sha256'] = digest(root/label/'ums512.dtb')
         ota = package(root, raw, label, previous, updater, cert)
         records[label].update(source=previous, boot=sha(raw), file=ota.name, zip_sha256=digest(ota))
         results.append(ota)
