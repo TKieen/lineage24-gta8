@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import struct
 import subprocess
+import sys
 import urllib.request
 import zipfile
 
@@ -65,6 +66,8 @@ def r3_inputs():
 
 
 def main():
+    require(sys.argv[1:] in ([], ['--boot']), 'Expected a volume or boot check')
+    check = 'check-boot' if sys.argv[1:] else 'check-volumes'
     folder = ci_dir()
     folder.mkdir(mode=0o700)
     os.chdir(folder)
@@ -83,15 +86,15 @@ def main():
     Path('testkey.pk8').write_bytes(key)
     files = {
         UPDATER: updater,
-        'META-INF/com/google/android/updater-script': (HERE / 'check-volumes.edify').read_bytes(),
+        'META-INF/com/google/android/updater-script': (HERE / (check + '.edify')).read_bytes(),
         'META-INF/com/android/metadata': b'ota-type=BLOCK\npre-device=gta8\nota-required-cache=0\n',
-        'check-volumes.sh': (HERE / 'check-volumes.sh').read_bytes(),
+        check + '.sh': (HERE / (check + '.sh')).read_bytes(),
     }
     with zipfile.ZipFile('unsigned.zip', 'x', zipfile.ZIP_DEFLATED) as archive:
         for path, data in files.items():
             archive.writestr(path, data)
     cp = 'tools/usr/share/java/*:tools/usr/share/signapk/signapk.jar'
-    out = Path('check-volumes-SM-X205-DXJ5.zip')
+    out = Path(check + '-SM-X205-DXJ5.zip')
     subprocess.run(['java', '-cp', cp, 'com.android.signapk.SignApk', '-w', 'ota.pem',
                     'testkey.pk8', 'unsigned.zip', str(out)], check=True)
     with zipfile.ZipFile(out) as archive:
