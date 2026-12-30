@@ -1,0 +1,7 @@
+assert(getprop("ro.product.device") == "gta8" || getprop("ro.build.product") == "gta8" || abort("Expected gta8."));
+assert(getprop("ro.bootloader") == "X205XXS5DXJ5" || abort("Expected SM-X205 DXJ5 B5."));
+ui_print("Reading r3 images. No ROM install. Keep USB connected.");
+assert(package_extract_file("check-r3-images.sh", "/tmp/gta8-check-r3-images.sh"));
+assert(run_program("/system/bin/sh", "/tmp/gta8-check-r3-images.sh") == "0" || abort("Could not run boot report."));
+ui_print(read_file("/tmp/gta8-images-result"));
+ui_print("End of read-only image report.");

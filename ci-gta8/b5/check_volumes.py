@@ -124,10 +124,12 @@ def product_payload():
 
 
 def main():
-    allowed = ([], ['--boot'], ['--restore-r3-blocks'], ['--restore-r3-product'])
+    allowed = ([], ['--boot'], ['--check-r3-images'], ['--restore-r3-blocks'], ['--restore-r3-product'])
     require(sys.argv[1:] in allowed, 'Unexpected package')
-    restore = sys.argv[1:] in allowed[2:]
-    check = sys.argv[1][2:] if restore else ('check-boot' if sys.argv[1:] else 'check-volumes')
+    check = sys.argv[1][2:] if sys.argv[1:] else 'check-volumes'
+    if check == 'boot':
+        check = 'check-boot'
+    restore = check in ('restore-r3-blocks', 'restore-r3-product')
     script = 'compare-r3.sh' if restore else check + '.sh'
     folder = ci_dir()
     folder.mkdir(mode=0o700)
