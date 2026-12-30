@@ -1,0 +1,4 @@
+/dev/block/mmcblk0p(26|40|41|45|49) -b u:object_r:block_device:s0
+/dev/block/by-name/vbmeta -b u:object_r:mmcblk_device:s0
+/dev/block/by-name/boot -b u:object_r:boot_block_device:s0
+/dev/block/by-name/recovery -b u:object_r:recovery_block_device:s0

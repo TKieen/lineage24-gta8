@@ -94,14 +94,15 @@ def layout(raw, board):
 
 def verify_metadata(tool, raw, end):
     foot = tool.AvbFooter(raw[-64:])
+    offset = (end + 4095) // 4096 * 4096
     require((foot.original_image_size, foot.vbmeta_offset, foot.vbmeta_size) ==
-            (end, end, 2176), 'AVB layout differs from r2')
-    block = raw[end:end+foot.vbmeta_size]
+            (end, offset, 2176) and not any(raw[end:offset]), 'Unexpected AVB layout')
+    block = raw[offset:offset+foot.vbmeta_size]
     _, _, descs = signed(tool, block, DEV_PUBLIC_SHA)
     h = tool.AvbVBMetaHeader(block[:256])
     require(h.algorithm_type == 2 and h.rollback_index_location == 0 and
             (h.required_libavb_version_major, h.required_libavb_version_minor) == (1, 0)
-            and not any(raw[end+foot.vbmeta_size:-64]), 'Changed AVB profile')
+            and not any(raw[offset+foot.vbmeta_size:-64]), 'Changed AVB profile')
     hashes = [d for d in descs if isinstance(d, tool.AvbHashDescriptor)]
     props = {d.key: d.value for d in descs if isinstance(d, tool.AvbPropertyDescriptor)}
     require(len(descs) == 2 and len(hashes) == 1 and props == {PROP: b''}, 'Changed metadata')

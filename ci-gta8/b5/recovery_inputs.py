@@ -142,6 +142,11 @@ def public_input(url):
 def tools():
     root = ci_dir()
     require(digest(root / 'r2.img') == RECOVERY_SHA, 'Input changed')
+    fetch_tools(root)
+
+
+def fetch_tools(root):
+    require(root == ci_dir(), 'Expected the hosted recovery working directory')
     for name, wanted in TOOLS.items():
         if name == 'avbtool.py':
             data = public_input(AVB_ROOT + name)
