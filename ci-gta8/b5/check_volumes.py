@@ -3,6 +3,7 @@
 import hashlib
 import os
 from pathlib import Path
+import struct
 import subprocess
 import urllib.request
 import zipfile
@@ -94,11 +95,22 @@ def main():
     subprocess.run(['java', '-cp', cp, 'com.android.signapk.SignApk', '-w', 'ota.pem',
                     'testkey.pk8', 'unsigned.zip', str(out)], check=True)
     with zipfile.ZipFile(out) as archive:
-        allowed = {*files, CERT, 'META-INF/MANIFEST.MF', 'META-INF/CERT.SF', 'META-INF/CERT.RSA'}
+        # SignApk -w puts the OTA signature in the ZIP comment, as in r3.
+        allowed = {*files, CERT}
         require(set(archive.namelist()) == allowed and len(archive.namelist()) == len(allowed),
                 'Unexpected members: ' + str(archive.namelist()))
         require(all(archive.read(name) == buf for name, buf in files.items()), 'Payload changed')
         require(archive.read(CERT) == cert, 'OTA identity changed')
+    blob = out.read_bytes()
+    length, magic, comment = struct.unpack('<HHH', blob[-6:])
+    require(magic == 65535 and 6 < length <= comment
+            and blob[-comment-22:-comment-18] == b'PK\x05\x06'
+            and b'PK\x05\x06' not in blob[-comment-18:], 'OTA footer')
+    Path('sig.der').write_bytes(blob[-length:-6])
+    Path('content.bin').write_bytes(blob[:-comment-2])
+    subprocess.run(['openssl', 'cms', '-verify', '-binary', '-inform', 'DER', '-in', 'sig.der',
+                    '-content', 'content.bin', '-nointern', '-certfile', 'ota.pem', '-noverify'],
+                   stdout=subprocess.DEVNULL, check=True)
     print('Signed diagnostic', out.name, out.stat().st_size, digest(out))
 
 
