@@ -30,10 +30,11 @@ HASHES = {'system':'da4a09165bd52ca6d7f21eb2b2ed6bb2248b270a921c7ae197e688454157
           'vendor':'4d5b63c20a1b5a5f2aff62fb6975276d84775456ed5fc1d32d52f3a4e7d71e34'}
 
 
-def unfold(part):
-    out = Path(part+'.img')
-    length = SIZES[part]
-    with zipfile.ZipFile('r3.zip') as z, out.open('xb') as f:
+def unfold(part, *, upstream=False):
+    require(not upstream or part=='product','Expected upstream product only')
+    out = Path('upstream-product.img' if upstream else part+'.img')
+    length = 2061406208 if upstream else SIZES[part]
+    with zipfile.ZipFile('upstream.zip' if upstream else 'r3.zip') as z, out.open('xb') as f:
         lines = z.read(part+'.transfer.list').decode().splitlines()
         require(lines[:1]==['4'] and lines[2:4]==['0','0'], 'Unknown block format')
         decoder = brotli.Decompressor()
@@ -60,15 +61,16 @@ def unfold(part):
                         n-=take
             require(not pending and decoder.is_finished() and not body.read(1), 'Trailing bytes')
         f.truncate(length)
-    require(digest(out)==HASHES[part], 'Unverified '+part)
-    print('Verified full r3',part,flush=True)
+    if not upstream:
+        require(digest(out)==HASHES[part], 'Unverified '+part)
+        print('Verified full r3',part,flush=True)
 
 
 def command(*args):
     return subprocess.check_output([str(a) for a in args],stderr=subprocess.STDOUT)
 
 
-def prepare_product(root, public):
+def prepare_product(root, public=None, *, webview=False):
     target = Path('product.img')
     source = Path('original-product.img')
     target.rename(source)
@@ -84,13 +86,24 @@ def prepare_product(root, public):
     require(len(data)==1675 and hashlib.sha1(b'blob 1675\0'+data).hexdigest() ==
             '867dcff54fcae594321503ec02978929bae1542f', 'Unexpected public AOSP development fixture')
     Path(key).write_bytes(data)
-    config=(HERE/'boot-report.rc').read_bytes()
-    Path('probe.rc').write_bytes(config)
-    Path('pc-public').write_bytes(public+b' dxj5-usb\n')
-    cmd=['mkdir /etc/security']
-    items=(('/etc/security',None,'system_file'),
-           ('/etc/security/adb_keys','pc-public','adb_keys_file'),
-           ('/etc/init/zz-gta8-boot-report.rc','probe.rc','system_file'))
+    if webview:
+        require(public is None, 'No host key in release')
+        command('debugfs','-R','dump /app/webview/webview.apk old-provider.apk',target)
+        require(digest(Path('old-provider.apk')) ==
+                '4bdd2fd79e04443356deb464a4bcb4a2b599ed6ac56dbf565e737a23ade01c10',
+                'Unexpected installed provider')
+        cmd=['rm /app/webview/oat/arm64/webview.odex','rm /app/webview/oat/arm64/webview.vdex',
+             'rm /app/webview/webview.apk']
+        items=(('/app/webview/webview.apk','webview.apk','system_file'),)
+    else:
+        require(public is not None, 'Missing public ADB authorization')
+        config=(HERE/'boot-report.rc').read_bytes()
+        Path('probe.rc').write_bytes(config)
+        Path('pc-public').write_bytes(public+b' dxj5-usb\n')
+        cmd=['mkdir /etc/security']
+        items=(('/etc/security',None,'system_file'),
+               ('/etc/security/adb_keys','pc-public','adb_keys_file'),
+               ('/etc/init/zz-gta8-boot-report.rc','probe.rc','system_file'))
     for idx,(path,fn,label) in enumerate(items):
         mode='0100644' if fn else '040755'
         if fn:
@@ -146,7 +159,7 @@ def sign_root(root, tool, original):
     return new
 
 
-def differences(first, second):
+def differences(first, second, limit_mib=64):
     spans=[]
     forward=bytearray()
     reverse=bytearray()
@@ -163,7 +176,7 @@ def differences(first, second):
                 spans.append([i,i+1])
             reverse.extend(x)
             forward.extend(y)
-    require(0<len(forward)==len(reverse)<=64*1024**2, 'Unexpected product delta')
+    require(0<len(forward)==len(reverse)<=limit_mib*1024**2, 'Unexpected product delta')
     commands=['4',str(len(forward)//BLOCK),'0','0']
     for a,b in spans:
         commands.append('new 2,%d,%d' % (a,b))
@@ -192,7 +205,7 @@ def package(root,updater,cert,action,source,target,oldvb,newvb,ops,delta):
     return folder/(action+'-SM-X205-DXJ5.zip')
 
 
-def main():
+def inputs_for_build():
     os.umask(0o077)
     inputs=json.loads(os.environ.pop('GTA8_DIAGNOSTIC_INPUT'))
     public=inputs['adb_public'].encode('ascii')
@@ -225,12 +238,17 @@ def main():
         require(sha(oldvb)==BASE_VBMETA,'Not r3')
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
         list(pool.map(unfold,DYNAMIC))
+    return root, tool, updater, cert, oldvb, public, password
+
+
+def report_pair(root, tool, updater, cert, oldvb, public, password, source_hash):
+    require(digest(root/'product.img')==source_hash,'Unexpected starting product')
     prepare_product(root,public)
     newvb=sign_root(root,tool,oldvb)
     newhash=digest(root/'product.img')
     ops,forward,reverse=differences(root/'original-product.img',root/'product.img')
-    start=package(root,updater,cert,'usb-report',BASE_PRODUCT,newhash,oldvb,newvb,ops,forward)
-    end=package(root,updater,cert,'restore-product',newhash,BASE_PRODUCT,newvb,oldvb,ops,reverse)
+    start=package(root,updater,cert,'usb-report',source_hash,newhash,oldvb,newvb,ops,forward)
+    end=package(root,updater,cert,'restore-product',newhash,source_hash,newvb,oldvb,ops,reverse)
     command('cp',str(start),str(end),'.')
     tool7=shutil.which('7zz') or shutil.which('7z')
     rc=subprocess.run([tool7,'a','-t7z','-mhe=on','-mx=0','-p'+password,'diagnostic.7z',
@@ -240,4 +258,4 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    report_pair(*inputs_for_build(),BASE_PRODUCT)
