@@ -13,6 +13,15 @@ if not d.get('applied') or d['missing']:
     print(Path('log/dtc.log').read_text()[-1500:])
     raise ValueError(str(d))
 x = ranges(name)
+enabled={}
+for sym in ('dpu dsi dphy mm_domain iommu_dispc sdio3 sdio1 spi2 i2c3 csi0 csi1 csi2 '
+            'dcam isp cpp iommu_dcam iommu_isp iommu_cpp jpg iommu_jpg vdsp vsp vsp_pd '
+            'iommu_vsp iommu_vdsp_msti iommu_vdsp_mstd iommu_vdsp_vdma iommu_vdsp_idma '
+            'i2s0 sound_vbc_v4_sprd_codec sprd_audio_codec_ana').split():
+    path=read(name,'/__symbols__',sym,'s')
+    assert read(name,path,'status','s') in ('ok','okay'),(sym,path)
+    enabled[sym]=path
+d['enabled']=enabled
 shutil.copyfile(OUT/name/'merged.dtb','log/merged.dtb')
 shutil.copyfile(OUT/name/'reference.dtb','log/base.dtb')
 assert len(x) == 23 and not collisions(x), collisions(x)

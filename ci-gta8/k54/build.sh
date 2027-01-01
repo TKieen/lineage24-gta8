@@ -52,6 +52,10 @@ fi
 make "${args[@]}" -j"$jobs" -k Image modules 2>&1 | tee ../log/build.log | awk '/error:|fatal:|No rule|undefined symbol/ || NR%400==0 {print;fflush()}' || rc=$?
 ccache -s
 if ((rc)); then
+    if test -s ../obj/vmlinux.o; then
+        llvm-nm -u ../obj/vmlinux.o > ../log/unresolved.txt || true
+    fi
+    if test -s ../obj/modules.order; then cp ../obj/modules.order ../log/; fi
     grep -m60 -E 'error:|fatal:|No rule|undefined|not found|killed|Error [12]|ERROR:' ../log/build.log || true
     tail -n20 ../log/build.log
     exit "$rc"

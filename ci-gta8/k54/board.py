@@ -54,7 +54,12 @@ def board():
     text = replace_once(text, 'sprd,dvfs-range-max = <4>;', 'sprd,dvfs-range-max = <6>;')
     chip.write_text(text)
     t618 = DTS/'ums512-t618dvfs.dtsi'
-    t618.write_text((old/t618.name).read_text().replace('-75 =','-65 ='))
+    # Both SoC files were included at the top of ums512.dts. Re-including
+    # them after the board settings restores the default disabled status.
+    opp = (old/t618.name).read_text().replace('-75 =','-65 =')
+    for include in ('sharkl5Pro.dtsi','ums512.dtsi'):
+        opp = replace_once(opp, '#include "' + include + '"', '')
+    t618.write_text(opp)
     enable_a75(t618)
     board = DTS/'ums512.dts'
     parts = HERE.parent/'kernel5'

@@ -86,7 +86,8 @@ def migrate_cpu():
     # 5.4 keeps cpufreq_global_kobject private. The cpudvfs directory
     # now belongs to the CPU subsystem. Its parent is a borrowed reference.
     t = path.read_text().replace('kobject_put(cpufreq_global_kobject);','')
-    path.write_text('#include <linux/cpu.h>\n'+t.replace('cpufreq_global_kobject','&cpu_subsys.dev_root->kobj'))
+    t = t.replace('#include <linux/kernel.h>','#include <linux/kernel.h>\n#include <linux/cpu.h>')
+    path.write_text(t.replace('cpufreq_global_kobject','&cpu_subsys.dev_root->kobj'))
     # The vendor callback only connects when the v2 module loads. This driver
     # is built in, so bind the real implementation at link time instead.
     path = Path('drivers/thermal/cpu_cooling.c')
@@ -174,6 +175,16 @@ def migrate_himax():
             shutil.copyfile(path, hx/path.name)
     shutil.copyfile(donor/'Kconfig',hx/'Kconfig')
     shutil.copytree(donor/'firmware',hx/'firmware',dirs_exist_ok=True)
+    path = hx/'himax_debug.c'
+    t = path.read_text()
+    a = t.index('static int str_idx_of_str(char *base, char *find)\n{')
+    b = t.index('\n}',a)+2
+    path.write_text(t[:a]+'''static int str_idx_of_str(char *base, char *find)
+{
+	const char *match = strstr(base, find);
+
+	return match ? (int)(match - base) : -1;
+}'''+t[b:])
     path = hx/'himax_ic_incell_core.c'
     text = path.read_text()
     a = text.index('struct firmware *tmp_fw_entry;',text.index('int hx_0f_op_file_dirly(char *file_name)'))
