@@ -19,6 +19,28 @@ modules += ['kernel5.4/'+p for p in ('wcn/bluetooth/driver','wcn/fm/driver',
 
 def add_modules():
     root = Path('kernel_modules')
+    # Do not register sensors with the Realme-specific factory inventory.
+    shub = Path('drivers/iio/sprd_hub_new/shub_core.c')
+    t = shub.read_text()
+    assert t.count('get_sensor_info(&sensor->sensor_pdev->dev);') == 1
+    shub.write_text(t.replace('get_sensor_info(&sensor->sensor_pdev->dev);',
+        'if (IS_ENABLED(CONFIG_HQ_HARDWARE_INFO))\n\t\tget_sensor_info(&sensor->sensor_pdev->dev);'))
+    # The Samsung audio DAI links drive four AW882xx devices directly.
+    # Remove donor-only SIA81xx registration, not the standard codec path.
+    audio_dir = root/'kernel5.4/audio_driver/sprd'
+    card = audio_dir/'machine/sprd_card'
+    hook = card/'sprd-asoc-card-utils-hook.c'
+    t = hook.read_text()
+    t = t[:t.index('extern int sipa_audio_power_scene_set')] + t[t.index('static struct sprd_asoc_ext_hook_map ext_hook_arr[]'):]
+    hook.write_text(t.replace('{"general_speaker", hook_general_spk_for_sia8xx, !EN_LEVEL},',''))
+    p = card/'vbc-rxpx-codec-sc27xx.c'
+    t = p.read_text()
+    t = t[:t.index('ret = soc_aux_init_only_sia81xx(pdev, card);')] + t[t.index('ret = asoc_sprd_register_card(&pdev->dev, card);'):]
+    p.write_text(t.replace('extern int soc_aux_init_only_sia81xx(struct platform_device *pdev, struct snd_soc_card *card);',''))
+    # Keep headset jack reporting. HX83102 has no vendor headset-mode hook.
+    p = audio_dir/'codec/sprd/sc2730/codec/sprd-headset-sc2730.c'
+    t = p.read_text().replace('extern void tp_headset_status_switch(int status);','')
+    p.write_text(t.replace('tp_headset_status_switch(1);','').replace('tp_headset_status_switch(0);',''))
     sensor = root/'common/camera/sensor/sprd_sensor_core.c'
     t = sensor.read_text().replace('../../../../../bsp/kernel5.4/kernel5.4/include/linux/hardware_info.h',
                                    'linux/hardware_info.h')
