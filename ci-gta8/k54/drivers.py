@@ -42,7 +42,15 @@ def migrate_cpu():
         pdev->pwr[ix].blk_off = syscon_args[1];
 
         ''')
+    for op in ['lock','unlock']:
+        t = t.replace(f'i2c_{op}_adapter(client->adapter);',
+                      f'i2c_{op}_bus(client->adapter, I2C_LOCK_ROOT_ADAPTER);')
     path.write_text(t)
+    path = cpu/'sprd-sysfs-normal.c'
+    # 5.4 keeps cpufreq_global_kobject private. The cpudvfs directory
+    # now belongs to the CPU subsystem. Its parent is a borrowed reference.
+    t = path.read_text().replace('kobject_put(cpufreq_global_kobject);','')
+    path.write_text('#include <linux/cpu.h>\n'+t.replace('cpufreq_global_kobject','&cpu_subsys.dev_root->kobj'))
     # The vendor callback only connects when the v2 module loads. This driver
     # is built in, so bind the real implementation at link time instead.
     path = Path('drivers/thermal/cpu_cooling.c')
@@ -92,7 +100,25 @@ void kbase_platform_limit_max_freq(struct device *dev)
     t = t.replace('CONFIG_MALI_FENCE_DEBUG ?= y','CONFIG_MALI_FENCE_DEBUG := n')
     t = t.replace('CONFIG_MALI_DEBUG ?= y','CONFIG_MALI_DEBUG := n')
     t = t.replace('MALI_KBASE_PLATFORM_PATH=../../$(src)/platform/', 'MALI_KBASE_PLATFORM_PATH=$(src)/platform/')
+    t = t.replace('    $(src)/platform/$(MALI_PLATFORM_DIR)/Kbuild','')
     path.write_text(t)
+    # The 5.4 vendor tree combines old region-based functions with newer
+    # allocation-based r34 headers and job manager. Use the matching r34
+    # implementations for these functions from the pinned Tab A8 kernel.
+    path = path.parent/'mali_kbase_mem.c'
+    mem = path.read_text()
+    old = (OLD/'drivers/sprd_modules/mali_gondul/mali_kbase_mem.c').read_text()
+    start = 'struct kbase_mem_phy_alloc *kbase_map_external_resource('
+    path.write_text(mem[:mem.index('int kbase_map_external_resource(')] + old[old.index(start):])
+    r9 = Path('drivers/gpu/drm/sprd/gsp/gsp_r9p0')
+    vendor = Path('kernel_modules/kernel5.4/display/gsp/gsp_r9p0')
+    # Match the in-tree UAPI without adding a non-existent userspace field.
+    path = r9/'gsp_r9p0_core.c'
+    path.write_text(replace_once(path.read_text(),'para->hdr_regamma_lut_table[i]','hdr_default_regamma_tbl[i]'))
+    hdr = (vendor/'gsp_hdr_param.h').read_text()
+    a = hdr.index('uint32_t hdr_default_regamma_tbl[')
+    with (r9/'gsp_hdr_param.h').open('a') as h:
+        h.write('\nstatic const '+hdr[a:hdr.index('};',a)+2]+'\n')
 
 
 def migrate_himax():
@@ -102,6 +128,7 @@ def migrate_himax():
         if path.name != 'himax_sec.c':
             shutil.copyfile(path, hx/path.name)
     shutil.copyfile(donor/'Kconfig',hx/'Kconfig')
+    shutil.copytree(donor/'firmware',hx/'firmware',dirs_exist_ok=True)
     (hx/'Makefile').write_text('''# SPDX-License-Identifier: GPL-2.0
 ccflags-y += -D__HIMAX_HX83102_MOD__ -D__KERNEL_KALLSYMS_ALL_ENABLED__
 obj-y += himax_ic_HX83102.o himax_ic_incell_core.o himax_common.o himax_platform.o

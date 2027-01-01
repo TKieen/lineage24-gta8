@@ -20,7 +20,9 @@ jobs:
         with:
           path: .ccache
           key: gta8-54-llvm14-${{ github.sha }}
-          restore-keys: gta8-54-llvm14-
+          restore-keys: |
+            gta8-54-llvm14-complete-
+            gta8-54-llvm14-a9bba862
       - name: Fetch and configure UMS512
         run: bash ci-gta8/k54/build.sh prepare
       - name: Check ported drivers
@@ -28,11 +30,11 @@ jobs:
       - name: Compile kernel and drivers
         run: bash ci-gta8/k54/build.sh compile
       - name: Keep compiler cache across corrections
-        if: always() && !cancelled()
+        if: always() && !cancelled() && hashFiles('log/build.log') != ''
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: .ccache
-          key: gta8-54-llvm14-${{ github.sha }}
+          key: gta8-54-llvm14-complete-${{ github.sha }}
       - name: Diagnostics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

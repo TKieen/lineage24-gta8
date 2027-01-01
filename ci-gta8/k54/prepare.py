@@ -41,4 +41,7 @@ HIMAX_SUPPORT_KERNEL_419 USB_MUSB_HDRC USB_MUSB_SPRD USB_SPRD_DMA
 SPRD_SHARKL5PRO_USB2_PHY USB_SC27XX_TYPEC SPRD_SYSTIMER
 SPRD_SIPC UNISOC_SIPC_VIRT_BUS UNISOC_MODEM_LOADER'''.split():
     setting(key,'y')
+setting('HYBRIDSWAP','n')
+mk=Path('drivers/block/zram/Makefile')
+mk.write_text(mk.read_text().replace('obj-$(CONFIG_ZRAM)      += hybridswap/', 'obj-$(CONFIG_HYBRIDSWAP) += hybridswap/'))
 cfg.write_text(text)

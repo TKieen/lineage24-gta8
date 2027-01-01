@@ -22,7 +22,7 @@ if [[ "$1" == prepare ]]; then
     test "$(git -C linux rev-parse HEAD)" = "$sha"
     git init -q linux-4.14
     git -C linux-4.14 remote add origin https://github.com/ismail-demirbas/TabA8-Extended-Kernel.git
-    git -C linux-4.14 sparse-checkout set --cone arch/arm64/boot/dts/sprd drivers/cpufreq drivers/input/touchscreen/Tab_A8/hxchipset
+    git -C linux-4.14 sparse-checkout set --cone arch/arm64/boot/dts/sprd drivers/cpufreq drivers/input/touchscreen/Tab_A8/hxchipset drivers/sprd_modules/mali_gondul
     git -C linux-4.14 fetch -q --depth=1 --no-recurse-submodules --filter=blob:none origin 5772903422b1624ee1d53c1c0704445d995a77c9
     git -C linux-4.14 checkout -q --detach FETCH_HEAD
     cd linux
