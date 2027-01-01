@@ -54,6 +54,13 @@ def migrate_cpu():
                      'policy->freq_table = freq_table;\n\tret = cpufreq_table_validate_and_sort(policy);')
     t = replace_once(t, 'sprd_hardware_cpufreq_table_verify(struct cpufreq_policy *policy)',
                         'sprd_hardware_cpufreq_table_verify(struct cpufreq_policy_data *policy)')
+    t = replace_once(t, '| CPUFREQ_HAVE_GOVERNOR_PER_POLICY,',
+                     '| CPUFREQ_HAVE_GOVERNOR_PER_POLICY | CPUFREQ_IS_COOLING_DEV,')
+    t = replace_once(t, 'policy->dvfs_possible_from_any_cpu = true;',
+                     'dev_pm_opp_of_register_em(policy->cpus);\n\tpolicy->dvfs_possible_from_any_cpu = true;')
+    t = replace_once(t, 'freq = policy->freq_table[idx].frequency;',
+                     'freq = policy->freq_table[idx].frequency;\n'
+                     '\tif (freq > 2002000UL && IS_ERR_OR_NULL(policy->cdev))\n\t\treturn -EAGAIN;')
     path.write_text(t)
     path = cpu/'sprd-hwdvfs-normal.c'
     t = path.read_text()
@@ -167,6 +174,14 @@ def migrate_himax():
             shutil.copyfile(path, hx/path.name)
     shutil.copyfile(donor/'Kconfig',hx/'Kconfig')
     shutil.copytree(donor/'firmware',hx/'firmware',dirs_exist_ok=True)
+    path = hx/'himax_ic_incell_core.c'
+    text = path.read_text()
+    a = text.index('struct firmware *tmp_fw_entry;',text.index('int hx_0f_op_file_dirly(char *file_name)'))
+    b = text.index('#endif', a)
+    text = text[:a]+'struct firmware fallback = {0};\n\tstruct firmware *tmp_fw_entry = &fallback;\n'+text[b:]
+    a = text.index('if (tmp_fw_entry != NULL)',a)
+    b = text.index('#endif',a)
+    path.write_text(text[:a]+text[b:])
     (hx/'Makefile').write_text('''# SPDX-License-Identifier: GPL-2.0
 ccflags-y += -D__HIMAX_HX83102_MOD__ -D__KERNEL_KALLSYMS_ALL_ENABLED__
 obj-y += himax_ic_HX83102.o himax_ic_incell_core.o himax_common.o himax_platform.o

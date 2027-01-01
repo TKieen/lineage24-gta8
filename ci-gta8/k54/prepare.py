@@ -46,6 +46,8 @@ SPRD_SIPC UNISOC_SIPC_VIRT_BUS UNISOC_MODEM_LOADER
 CHARGER_MANAGER CHARGER_BQ25890 FUEL_GAUGE_SC27XX FAST_CHARGER_SC27XX RTC_DRV_SC27XX'''.split():
     setting(key,'y')
 setting('HYBRIDSWAP','n')
+setting('TOUCHSCREEN_OMNIVISION_TCM','n')
+setting('TOUCHSCREEN_OMNIVISION_TCM_I2C','n')
 mk=Path('drivers/block/zram/Makefile')
 mk.write_text(mk.read_text().replace('obj-$(CONFIG_ZRAM)      += hybridswap/', 'obj-$(CONFIG_HYBRIDSWAP) += hybridswap/'))
 cfg.write_text(text)

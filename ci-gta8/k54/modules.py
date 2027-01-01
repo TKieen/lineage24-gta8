@@ -19,10 +19,25 @@ modules += ['kernel5.4/'+p for p in ('wcn/bluetooth/driver','wcn/fm/driver',
 
 def add_modules():
     root = Path('kernel_modules')
+    sensor = root/'common/camera/sensor/sprd_sensor_core.c'
+    t = sensor.read_text().replace('../../../../../bsp/kernel5.4/kernel5.4/include/linux/hardware_info.h',
+                                   'linux/hardware_info.h')
+    # Huaqin's separate factory inventory is absent from this device.
+    t = t.replace('\t\t\tget_hardware_info_data(', '\t\t\tif (IS_ENABLED(CONFIG_HQ_HARDWARE_INFO))\n\t\t\t\tget_hardware_info_data(')
+    sensor.write_text(t)
+    for header in (root/'common/camera/vdsp').rglob('*.[ch]'):
+        data = header.read_bytes()
+        if b'#include "ion.h"' in data:
+            header.write_bytes(data.replace(b'#include "ion.h"',b'#include <linux/ion.h>'))
     for item in modules:
         path = root/item/'Kbuild'
         # Vendor Kbuild was written with an absolute KBUILD_EXTMOD path.
         text = path.read_text().replace('$(src)', '$(srctree)/$(src)')
+        if 'audio_driver' in item:
+            audio = '$(srctree)/kernel_modules/kernel5.4/audio_driver/'
+            for inc in ('sprd/platform/dmaengine_pcm','sprd_audio/agdsp_access',
+                        'sprd_audio/audiosipc','sprd/include','sprd_audio/mcdt'):
+                text += '\nccflags-y += -I'+audio+inc+'\n'
         path.write_text(text)
     (root/'Kbuild').write_text(''.join('obj-y += '+item+'/\n' for item in modules))
     with Path('Makefile').open('r') as f:
