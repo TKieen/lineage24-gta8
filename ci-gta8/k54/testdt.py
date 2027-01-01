@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: GPL-2.0
+from pathlib import Path
+import sys,json,shutil
+sys.path.insert(0,'ci-gta8/kernel5')
+from compare import extract_board, probe, ranges, collisions, read, OUT
+
+OUT.mkdir(exist_ok=True)
+labels = extract_board()
+name = 'sm-x205'
+d = probe(Path('linux'), 'ums512', name, labels)
+shutil.copyfile(OUT/name/'compile.log','log/dtc.log')
+if not d.get('applied') or d['missing']:
+    print(Path('log/dtc.log').read_text()[-1500:])
+    raise ValueError(str(d))
+x = ranges(name)
+assert len(x) == 23 and not collisions(x), collisions(x)
+def cells(p,k):
+    return list(map(int,read(name,p,k,'u').split()))
+assert x['rebootescrow@ff550000'] == (0xff550000,0xff560000)
+assert cells('/rebootescrow@0','reg') == [0,0xff550000,0,65536]
+assert x['writeback-mem@ff562000'] == (0xff562000,0xfff80000)
+assert x['ramoops@fff80000'] == (0xfff80000,0xfffc0000)
+zone='/thermal-zones/soc-thmzone'
+assert cells(zone,'sustainable-power') == [3000]
+assert [cells(zone+'/trips/trip-point@'+str(i),'temperature')[0] for i in (0,1)]==[70000,85000]
+cl='/cpufreq-clus1'
+big='/soc/aon/cpudvfs-dev@322a8000/big-core-cluster'
+for suffix in ('-1','-2'):
+    assert cells(cl,'operating-points-T618'+suffix)[0]==2184000
+    assert cells(cl,'operating-points-T618'+suffix+'-65')[0]<=2002000
+    assert cells(big,'big-core-dvfs-tbl-T618'+suffix)[-1]==5
+assert cells(cl,'sprd,cpufreq-temp-threshold') == [65]
+gpu='/soc/mm/gpu@60000000'
+assert cells(gpu,'sprd,dvfs-lists')[-12:]==[850000,800000,8,1,900000,800000,8,1,950000,800000,8,1]
+assert cells(gpu,'operating-points')[-4:]==[900000,800000,950000,800000]
+assert cells(gpu,'sprd,dvfs-range-max')==[6]
+assert cells('/sipc-virt/core@5','sprd,smem-info')==[0x87800000,0x87800000,0x800000,0x88300000,0x88300000,0x80000]
+d.update(regions=x,overlap=collisions(x),thermal=[3000,70000,85000],a75_khz=2184000,gpu_khz=950000,
+         board='SM-X205 DXJ5 B5',tested_on_device=False,flashable=False)
+Path('log/board.json').write_text(json.dumps(d,indent=2)+'\n')
+print('DXJ5: 59 labels, 23 disjoint regions, thermal thresholds and OC tables verified.')

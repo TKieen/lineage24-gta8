@@ -23,6 +23,8 @@ jobs:
           restore-keys: gta8-54-llvm14-
       - name: Fetch and configure UMS512
         run: bash ci-gta8/k54/build.sh prepare
+      - name: Check ported drivers
+        run: bash ci-gta8/k54/build.sh drivers
       - name: Compile kernel and drivers
         run: bash ci-gta8/k54/build.sh compile
       - name: Keep compiler cache across corrections

@@ -19,4 +19,26 @@ for key in builtins:
 for key in 'LOCALVERSION_AUTO DEBUG_INFO LTO LTO_CLANG CFI_CLANG CFI_CLANG_SHADOW'.split():
     text = text.replace(f'CONFIG_{key}=y', f'# CONFIG_{key} is not set')
 text = text.replace('# CONFIG_LTO_NONE is not set','CONFIG_LTO_NONE=y')
+from board import board
+from drivers import migrate_cpu, migrate_gpu, migrate_himax
+migrate_cpu()
+migrate_gpu()
+migrate_himax()
+board()
+
+def setting(name, val):
+    global text
+    text = re.sub(r'^((# )?CONFIG_' + name + r'(=.+| is not set))\n', '', text, flags=re.M)
+    text += ('CONFIG_' + name + '=' + val if val != 'n' else '# CONFIG_'+name+' is not set') + '\n'
+
+for key in 'ARM_SPRD_CPUFREQ_V2 ARM_SPRD_CPUFREQ_PUBLIC ARM_SPRD_SW_CPUFREQ'.split():
+    setting(key,'n')
+for key in '''ARM_SPRD_GTA8_CPUFREQ DRM_SPRD DRM_SPRD_DPU0 DRM_SPRD_DSI
+DRM_SPRD_GSP SPRD_DISP_PM_DOMAIN_SHARKL3 SPRD_TOP_DVFS_DEVFREQ DVFS_APSYS_SPRD
+TOUCHSCREEN_HIMAX_CHIPSET TOUCHSCREEN_HIMAX_COMMON TOUCHSCREEN_HIMAX_INCELL
+TOUCHSCREEN_HIMAX_IC_HX83102 TOUCHSCREEN_HIMAX_INSPECT TOUCHSCREEN_HIMAX_DEBUG
+HIMAX_SUPPORT_KERNEL_419 USB_MUSB_HDRC USB_MUSB_SPRD USB_SPRD_DMA
+SPRD_SHARKL5PRO_USB2_PHY USB_SC27XX_TYPEC SPRD_SYSTIMER
+SPRD_SIPC UNISOC_SIPC_VIRT_BUS UNISOC_MODEM_LOADER'''.split():
+    setting(key,'y')
 cfg.write_text(text)

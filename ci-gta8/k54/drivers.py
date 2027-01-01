@@ -1,0 +1,134 @@
+# SPDX-License-Identifier: GPL-2.0
+"""Adapt the Tab A8 hardware paths without loading any 4.14 binaries."""
+from pathlib import Path
+import shutil
+import re
+from board import OLD, HERE, between, replace_once
+
+
+def migrate_cpu():
+    cpu = Path('drivers/cpufreq')
+    for item in ('cpufreqhw.c','cpufreqhw.h','cpufreq-common.c','cpufreq-common.h',
+                 'hwdvfs-normal.c','hwdvfs-normal.h','hwdvfs-archdata.c','hwdvfs-archdata.h',
+                 'sysfs-normal.c'):
+        target = cpu/('sprd-'+item)
+        shutil.copyfile(OLD/target, target)
+    path = cpu/'Kconfig.arm'
+    path.write_text(replace_once(path.read_text(), 'config ARM_SPRD_CPUFREQ_V2\n',
+        'config ARM_SPRD_GTA8_CPUFREQ\n\tbool "Samsung UMS512 25C10 hardware DVFS"\n'
+        '\tdepends on ARCH_SPRD && CPU_FREQ\n\tselect PM_OPP\n\nconfig ARM_SPRD_CPUFREQ_V2\n'))
+    with (cpu/'Makefile').open('a') as mf:
+        mf.write('\nobj-$(CONFIG_ARM_SPRD_GTA8_CPUFREQ) += sprd-cpufreqhw.o sprd-cpufreq-common.o '
+                 'sprd-hwdvfs-normal.o sprd-sysfs-normal.o sprd-hwdvfs-archdata.o\n')
+    path = cpu/'sprd-cpufreqhw.c'
+    t = replace_once(path.read_text(), 'ret = cpufreq_table_validate_and_show(policy, freq_table);',
+                     'policy->freq_table = freq_table;\n\tret = cpufreq_table_validate_and_sort(policy);')
+    t = replace_once(t, 'sprd_hardware_cpufreq_table_verify(struct cpufreq_policy *policy)',
+                        'sprd_hardware_cpufreq_table_verify(struct cpufreq_policy_data *policy)')
+    path.write_text(t)
+    path = cpu/'sprd-hwdvfs-normal.c'
+    t = path.read_text()
+    t = replace_once(t, between(t,'blk_sd_map = syscon_regmap_lookup_by_name(dcdc_node,',
+                                   'if (of_find_property(dcdc_node, "dcdc-idle-voltage"'), '''
+        /* These 25C10 CPU supplies have a single syscon with two cells. */
+        blk_sd_map = syscon_regmap_lookup_by_phandle_args(dcdc_node, "syscons",
+                                                         2, syscon_args);
+        if (IS_ERR(blk_sd_map)) {
+                ret = PTR_ERR(blk_sd_map);
+                goto err_pwr_free;
+        }
+        pdev->pwr[ix].blk_sd_map = blk_sd_map;
+        pdev->pwr[ix].blk_reg = syscon_args[0];
+        pdev->pwr[ix].blk_off = syscon_args[1];
+
+        ''')
+    path.write_text(t)
+    # The vendor callback only connects when the v2 module loads. This driver
+    # is built in, so bind the real implementation at link time instead.
+    path = Path('drivers/thermal/cpu_cooling.c')
+    t = path.read_text()
+    t = replace_once(t, 'static unsigned int  (*cpufreq_update_opp_ptr)(int cpu, int temp);',
+                     'extern unsigned int sprd_cpufreq_update_opp(int cpu, int temp);\n'
+                     'static unsigned int (*const cpufreq_update_opp_ptr)(int, int) = sprd_cpufreq_update_opp;')
+    t = t[:t.index('static int __nocfi cpufreq_dvfs_module_notifier')] + t[t.index('MODULE_DESCRIPTION("sprd cpufreq cooling driver")'):]
+    path.write_text(t)
+
+
+def migrate_gpu():
+    gpu = Path('kernel_modules/kernel5.4/gpu/gondul/mali')
+    path = gpu/'platform/sharkl5Pro/mali_kbase_config_sharkl5Pro.c'
+    t = path.read_text()
+    t = replace_once(t, 'gpu_dvfs_ctx.dvfs_index_cfg.args[1], gpu_dvfs_ctx.cur_index);',
+                     'gpu_dvfs_ctx.dvfs_index_cfg.args[1], min(gpu_dvfs_ctx.cur_index, 4));')
+    t = t[:t.index('void kbase_platform_limit_max_freq(struct device *dev)')]
+    t += '''
+void kbase_platform_limit_max_freq(struct device *dev)
+{
+    struct device_node *node = of_find_node_by_path("/hwfeature/auto");
+    const char *chip = NULL;
+    int i, first = 5;
+
+    if (node && !of_property_read_string(node, "efuse", &chip)) {
+        if (!strcmp(chip, "T618"))
+            first = 7;
+        else if (!strcmp(chip, "T610"))
+            first = 3;
+    }
+    of_node_put(node);
+    for (i = first; i < gpu_dvfs_ctx.freq_list_len; i++)
+        dev_pm_opp_disable(dev, gpu_dvfs_ctx.freq_list[i].freq * FREQ_KHZ);
+}
+
+'''
+    impl = (HERE.parent/'k414/gpu.c').read_text()
+    impl = re.sub(r'\ttrace_clock_set_rate\(VENDOR_FTRACE_MODULE_NAME,.*?raw_smp_processor_id\(\)\);','',impl,flags=re.S)
+    path.write_text('#include <linux/delay.h>\n'+t+impl)
+    # Native 5.4 Mali r34p0 in the main build so that modpost checks symbols.
+    with Path('drivers/gpu/Makefile').open('a') as f:
+        f.write('\nobj-y += dxj5_mali/\n')
+    shutil.copytree(gpu, 'drivers/gpu/dxj5_mali', symlinks=True)
+    path = Path('drivers/gpu/dxj5_mali/Kbuild')
+    t = path.read_text().replace('CONFIG_MALI_MIDGARD ?= m', 'CONFIG_MALI_MIDGARD := y')
+    t = t.replace('CONFIG_MALI_FENCE_DEBUG ?= y','CONFIG_MALI_FENCE_DEBUG := n')
+    t = t.replace('CONFIG_MALI_DEBUG ?= y','CONFIG_MALI_DEBUG := n')
+    t = t.replace('MALI_KBASE_PLATFORM_PATH=../../$(src)/platform/', 'MALI_KBASE_PLATFORM_PATH=$(src)/platform/')
+    path.write_text(t)
+
+
+def migrate_himax():
+    hx = Path('drivers/input/touchscreen/hxchipset')
+    donor = OLD/hx.parent/'Tab_A8/hxchipset'
+    for path in donor.glob('*.[ch]'):
+        if path.name != 'himax_sec.c':
+            shutil.copyfile(path, hx/path.name)
+    shutil.copyfile(donor/'Kconfig',hx/'Kconfig')
+    (hx/'Makefile').write_text('''# SPDX-License-Identifier: GPL-2.0
+ccflags-y += -D__HIMAX_HX83102_MOD__ -D__KERNEL_KALLSYMS_ALL_ENABLED__
+obj-y += himax_ic_HX83102.o himax_ic_incell_core.o himax_common.o himax_platform.o
+obj-$(CONFIG_TOUCHSCREEN_HIMAX_INSPECT) += himax_inspection.o
+obj-$(CONFIG_TOUCHSCREEN_HIMAX_DEBUG) += himax_debug.o
+''')
+    path = hx/'himax_common.h'
+    t = path.read_text().replace('#include <linux/input/sec_cmd.h>','').replace('struct sec_cmd_data sec;', '')
+    t = t.replace('#define HX_RESUME_BY_DDI', '/* resume from SPI dev_pm_ops */')
+    path.write_text(t)
+    path = hx/'himax_common.c'
+    t = path.read_text().replace('#include <linux/sprd_drm_notifier.h>','')
+    for first, end in [('static int himax_drm_notifier_callback','static ssize_t himax_ts_factory_check_show'),
+                       ('extern struct sec_cmd himax_commands[];', '/*Tab A8 code for AX6300DEV-1218 by hehaoran at 20211003 end*/'),
+                       ('ts->drm_notify.notifier_call = himax_drm_notifier_callback;', '#if defined(KERNEL_VER_ABOVE_4_19)'),
+                       ('ret = hx_sec_fn_init(ts);','tp_is_used = HXCHIPSET;'),
+                       ('err_hx_sec_fn_init_failed:', 'hx_init_sec_failed(ts);')]:
+        t = t.replace(between(t, first, end),'')
+    for stmt in ['disp_notifier_unregister(&ts->drm_notify);','tp_is_used = HXCHIPSET;', 'hx_init_sec_failed(ts);']:
+        t = t.replace(stmt,'')
+    t = re.sub(r'^.*\bBTN_PALM\b.*$', '', t,flags=re.M)
+    path.write_text(t)
+    path = hx/'himax_platform.h'
+    path.write_text(path.read_text().replace('extern enum tp_module_used tp_is_used;', '')
+                    .replace('#include <linux/touchscreen_info.h>', ''))
+    path = hx/'himax_platform.c'
+    t = path.read_text()
+    t = t.replace(between(t, 'if (tp_is_used != UNKNOWN_TP)', 'if (g_mmi_refcnt++'), '')
+    t = replace_once(t, '.of_match_table = himax_match_table,', '.of_match_table = himax_match_table,\n\t\t.pm = &himax_common_pm_ops,')
+    path.write_text(t)

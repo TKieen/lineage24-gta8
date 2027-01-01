@@ -20,17 +20,28 @@ if [[ "$1" == prepare ]]; then
     git -C linux fetch -q --depth 1 --no-recurse-submodules https://github.com/marohinmark/kernel_ums512_5.4.git "$sha"
     git -C linux checkout -q --detach FETCH_HEAD
     test "$(git -C linux rev-parse HEAD)" = "$sha"
+    git init -q linux-4.14
+    git -C linux-4.14 remote add origin https://github.com/ismail-demirbas/TabA8-Extended-Kernel.git
+    git -C linux-4.14 sparse-checkout set --cone arch/arm64/boot/dts/sprd drivers/cpufreq drivers/input/touchscreen/Tab_A8/hxchipset
+    git -C linux-4.14 fetch -q --depth=1 --no-recurse-submodules --filter=blob:none origin 5772903422b1624ee1d53c1c0704445d995a77c9
+    git -C linux-4.14 checkout -q --detach FETCH_HEAD
     cd linux
     python3 ../ci-gta8/k54/prepare.py
     make "${args[@]}" sprd_sharkl5Pro_defconfig 2>&1 | tee ../log/config.log
     cp ../obj/.config ../log/kernel.config
-    grep -E '^CONFIG_(LTO|CFI|SPRD_|MMC_SDHCI_SPRD|TRUSTY|ARM_SPRD|CPU_FREQ|THERMAL|SECURITY_SELINUX)' ../obj/.config
+    cd "$base"
+    python3 ci-gta8/k54/testdt.py
+    grep -E '^CONFIG_(LTO|CFI|SPRD_|MMC_SDHCI_SPRD|TRUSTY|ARM_SPRD|CPU_FREQ|THERMAL|SECURITY_SELINUX|DRM_SPRD|TOUCHSCREEN_HIMAX)' obj/.config
     exit
 fi
 cd linux
 jobs=$(nproc)
 ccache -z
 rc=0
+if [[ "$1" == drivers ]]; then
+    make "${args[@]}" -j"$jobs" -k drivers/cpufreq/ drivers/gpu/dxj5_mali/ drivers/input/touchscreen/hxchipset/ drivers/gpu/drm/sprd/ drivers/thermal/ drivers/mmc/host/ 2>&1 | tee ../log/drivers.log | awk '/error:|fatal:|No rule/ || NR%200==0 {print;fflush()}'
+    exit
+fi
 make "${args[@]}" -j"$jobs" -k Image modules 2>&1 | tee ../log/build.log | awk '/error:|fatal:|No rule|undefined symbol/ || NR%400==0 {print;fflush()}' || rc=$?
 ccache -s
 if ((rc)); then
@@ -42,6 +53,8 @@ cd "$base"
 mkdir -p dist
 make -C linux "${args[@]}" INSTALL_MOD_PATH="$base/mods" INSTALL_MOD_STRIP=1 modules_install
 cp obj/arch/arm64/boot/Image obj/System.map obj/Module.symvers log/kernel.config dist/
+cp out/sm-x205/reference.dtb dist/ums512.dtb
+cp log/board.json dist/
 tar -C mods -czf dist/modules.tar.gz --exclude=source --exclude=build lib
 cd dist
 sha256sum * > SHA256SUMS
