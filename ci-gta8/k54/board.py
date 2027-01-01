@@ -60,5 +60,10 @@ def board():
     parts = HERE.parent/'kernel5'
     labels = (parts/'dxj5-labels.dtsi').read_text()
     labels = labels[labels.index('&{/firmware/android}'):]
-    board.write_text(board.read_text() + '\n#include "ums512-t618dvfs.dtsi"\n' +
+    audio = (old/'Tab_A8/Tab_A8_audio.dtsi').read_text()
+    text = board.read_text()
+    assert text.rstrip().endswith('};') and text.count('&sound_vbc_v4_sprd_codec {') == 1
+    text = text[:text.index('&sound_vbc_v4_sprd_codec {')] + audio
+    text += '\n/ { sprd-fm { compatible = "sprd,marlin3-fm"; sprd,name = "sprd-fm"; }; };\n'
+    board.write_text(text + '\n#include "ums512-t618dvfs.dtsi"\n' +
                      labels + (parts/'dxj5-memory.dtsi').read_text())

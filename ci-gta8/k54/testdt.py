@@ -13,6 +13,8 @@ if not d.get('applied') or d['missing']:
     print(Path('log/dtc.log').read_text()[-1500:])
     raise ValueError(str(d))
 x = ranges(name)
+shutil.copyfile(OUT/name/'merged.dtb','log/merged.dtb')
+shutil.copyfile(OUT/name/'reference.dtb','log/base.dtb')
 assert len(x) == 23 and not collisions(x), collisions(x)
 def cells(p,k):
     return list(map(int,read(name,p,k,'u').split()))

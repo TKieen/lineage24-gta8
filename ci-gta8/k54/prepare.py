@@ -20,12 +20,13 @@ for key in 'LOCALVERSION_AUTO DEBUG_INFO LTO LTO_CLANG CFI_CLANG CFI_CLANG_SHADO
     text = text.replace(f'CONFIG_{key}=y', f'# CONFIG_{key} is not set')
 text = text.replace('# CONFIG_LTO_NONE is not set','CONFIG_LTO_NONE=y')
 from board import board
-from drivers import migrate_cpu, migrate_gpu, migrate_himax
+from drivers import migrate_cpu, migrate_gpu, migrate_himax, peripherals
 from modules import add_modules
 add_modules()
 migrate_cpu()
 migrate_gpu()
 migrate_himax()
+peripherals()
 board()
 
 def setting(name, val):
@@ -41,7 +42,8 @@ TOUCHSCREEN_HIMAX_CHIPSET TOUCHSCREEN_HIMAX_COMMON TOUCHSCREEN_HIMAX_INCELL
 TOUCHSCREEN_HIMAX_IC_HX83102 TOUCHSCREEN_HIMAX_INSPECT TOUCHSCREEN_HIMAX_DEBUG
 HIMAX_SUPPORT_KERNEL_419 USB_MUSB_HDRC USB_MUSB_SPRD USB_SPRD_DMA
 SPRD_SHARKL5PRO_USB2_PHY USB_SC27XX_TYPEC SPRD_SYSTIMER
-SPRD_SIPC UNISOC_SIPC_VIRT_BUS UNISOC_MODEM_LOADER'''.split():
+SPRD_SIPC UNISOC_SIPC_VIRT_BUS UNISOC_MODEM_LOADER
+CHARGER_MANAGER CHARGER_BQ25890 FUEL_GAUGE_SC27XX FAST_CHARGER_SC27XX RTC_DRV_SC27XX'''.split():
     setting(key,'y')
 setting('HYBRIDSWAP','n')
 mk=Path('drivers/block/zram/Makefile')

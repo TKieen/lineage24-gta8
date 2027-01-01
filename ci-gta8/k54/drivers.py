@@ -6,6 +6,26 @@ import re
 from board import OLD, HERE, between, replace_once
 
 
+def peripherals():
+    reg = Path('drivers/regulator/sc2730-regulator.c')
+    text, donor = reg.read_text(), (OLD/reg).read_text()
+    defs = [l for l in donor.splitlines() if l.startswith('#define SC2730_LDO_VDDVIB_')]
+    assert len(defs)==4
+    text = replace_once(text,'\tSC2730_LDO_VDDKPLED,','\tSC2730_LDO_VDDKPLED,\n\tSC2730_LDO_VDDVIB,')
+    a = text.index('enum sc2730_regulator_id {')
+    text = text[:a]+'\n'.join(defs)+'\n\n'+text[a:]
+    a = donor.index('\tSC2730_REGU_LINEAR(LDO_VDDVIB,')
+    b = text.index('\n};',text.index('SC2730_REGU_LINEAR(LDO_VDDKPLED,'))
+    reg.write_text(text[:b]+'\n'+donor[a:donor.index('),',a)+2]+text[b:])
+    codec = Path('sound/soc/codecs')
+    shutil.copytree(OLD/codec/'aw882xx',codec/'aw882xx')
+    with (codec/'Makefile').open('a') as f:
+        f.write('\nsnd-soc-aw882xx-objs := aw882xx/aw882xx.o aw882xx/aw_monitor.o '
+                'aw882xx/aw_bin_parse.o aw882xx/aw_device.o aw882xx/aw_init.o '
+                'aw882xx/aw_calib.o aw882xx/aw_dsp.o aw882xx/aw_spin.o\n'
+                'obj-y += snd-soc-aw882xx.o\n')
+
+
 def migrate_cpu():
     cpu = Path('drivers/cpufreq')
     for item in ('cpufreqhw.c','cpufreqhw.h','cpufreq-common.c','cpufreq-common.h',
