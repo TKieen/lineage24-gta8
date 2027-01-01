@@ -1,0 +1,48 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0
+set -euo pipefail
+base=$PWD
+export CCACHE_DIR=$base/.ccache CCACHE_MAXSIZE=520M CCACHE_COMPILERCHECK=content
+export PATH="/usr/lib/llvm-14/bin:$PATH"
+export ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu-
+export BSP_BUILD_FAMILY=sharkl5Pro BSP_BUILD_ANDROID_OS=y
+export KBUILD_BUILD_USER=gta8 KBUILD_BUILD_HOST=dxj5 KBUILD_BUILD_VERSION=1
+export KBUILD_BUILD_TIMESTAMP="2027-01-01 00:00:00 UTC"
+args=(O="$base/obj" LLVM=1 LLVM_IAS=1 CC="ccache clang" HOSTCC=clang
+      KCFLAGS="-D__ANDROID_COMMON_KERNEL__ -Wno-error" LOCALVERSION=-gta8-dxj5-lab)
+if [[ "$1" == prepare ]]; then
+    mkdir log
+    sudo apt-get update -qq
+    sudo apt-get install -qq -y --no-install-recommends clang-14 llvm-14 lld-14 ccache gcc-aarch64-linux-gnu libelf-dev libssl-dev zip libncurses-dev bison flex bc kmod device-tree-compiler > log/deps.log
+    clang --version
+    sha=ead7c4e34de9a1465cb9badd7e0cf56691800b16
+    git init -q linux
+    git -C linux fetch -q --depth 1 --no-recurse-submodules https://github.com/marohinmark/kernel_ums512_5.4.git "$sha"
+    git -C linux checkout -q --detach FETCH_HEAD
+    test "$(git -C linux rev-parse HEAD)" = "$sha"
+    cd linux
+    python3 ../ci-gta8/k54/prepare.py
+    make "${args[@]}" sprd_sharkl5Pro_defconfig 2>&1 | tee ../log/config.log
+    cp ../obj/.config ../log/kernel.config
+    grep -E '^CONFIG_(LTO|CFI|SPRD_|MMC_SDHCI_SPRD|TRUSTY|ARM_SPRD|CPU_FREQ|THERMAL|SECURITY_SELINUX)' ../obj/.config
+    exit
+fi
+cd linux
+jobs=$(nproc)
+ccache -z
+rc=0
+make "${args[@]}" -j"$jobs" -k Image modules 2>&1 | tee ../log/build.log | awk '/error:|fatal:|No rule|undefined symbol/ || NR%400==0 {print;fflush()}' || rc=$?
+ccache -s
+if ((rc)); then
+    grep -m60 -E 'error:|fatal:|No rule|undefined|not found|killed|Error [12]|ERROR:' ../log/build.log || true
+    tail -n20 ../log/build.log
+    exit "$rc"
+fi
+cd "$base"
+mkdir -p dist
+make -C linux "${args[@]}" INSTALL_MOD_PATH="$base/mods" INSTALL_MOD_STRIP=1 modules_install
+cp obj/arch/arm64/boot/Image obj/System.map obj/Module.symvers log/kernel.config dist/
+tar -C mods -czf dist/modules.tar.gz --exclude=source --exclude=build lib
+cd dist
+sha256sum * > SHA256SUMS
+cat SHA256SUMS
