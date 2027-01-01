@@ -65,5 +65,7 @@ def board():
     assert text.rstrip().endswith('};') and text.count('&sound_vbc_v4_sprd_codec {') == 1
     text = text[:text.index('&sound_vbc_v4_sprd_codec {')] + audio
     text += '\n/ { sprd-fm { compatible = "sprd,marlin3-fm"; sprd,name = "sprd-fm"; }; };\n'
+    text += '&i2s0 { compatible = "unisoc,i2s", "sprd,i2s"; status = "okay"; };\n'
+    text += '&sound_sprd_ap_alliis { status = "okay"; };\n'
     board.write_text(text + '\n#include "ums512-t618dvfs.dtsi"\n' +
                      labels + (parts/'dxj5-memory.dtsi').read_text())
