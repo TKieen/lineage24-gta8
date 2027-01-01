@@ -12,6 +12,36 @@ shutil.copyfile(OUT/name/'compile.log','log/dtc.log')
 if not d.get('applied') or d['missing']:
     print(Path('log/dtc.log').read_text()[-1500:])
     raise ValueError(str(d))
+# DXJ5 puts JEITA profiles in /charger-manager. Linux 5.4 expects them
+# on each battery. Copy the immutable values and check both views after
+# overlay application. Do not edit the Samsung DTBO.
+tables={}
+for index in range(3):
+    p='/battery'+(str(index) if index else '')
+    suffix='-'+str(index) if index else ''
+    limit=read(name,p,'constant_charge_voltage_max_microvolt','u')
+    fields={'constant-charge-voltage-max-microvolt':limit}
+    for s in ('unknown','sdp','cdp','dcp','fchg','flash','wl-bpp','wl-epp'):
+        prop=s+'-jeita-temp-table'
+        v=read(name,'/charger-manager','cm-'+prop+suffix,'u')
+        assert len(v.split())==20
+        fields[prop]=v
+    tables[p]=fields
+with Path('linux/arch/arm64/boot/dts/sprd/ums512.dts').open('a') as out:
+    for p,props in tables.items():
+        out.write('\n/ { '+p[1:]+' {\n')
+        for key,values in props.items():
+            out.write('\t'+key+' = <'+values+'>;\n')
+        out.write('}; };\n')
+d=probe(Path('linux'), 'ums512', name, labels)
+shutil.copyfile(OUT/name/'compile.log','log/dtc.log')
+assert d.get('applied') and not d['missing']
+ids=read(name,'/charger-manager','monitored-battery','u').split()
+for index,(p,props) in enumerate(tables.items()):
+    assert read(name,p,'phandle','u')==ids[index]
+    for key,values in props.items():
+        assert read(name,p,key,'u')==values
+d['jeita_tables_checked']=24
 x = ranges(name)
 enabled={}
 for sym in ('dpu dsi dphy mm_domain iommu_dispc sdio3 sdio1 spi2 i2c3 csi0 csi1 csi2 '

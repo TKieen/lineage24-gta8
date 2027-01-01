@@ -77,6 +77,13 @@ int sprd_touch_get_usb_status(void)
     p.write_text(t)
     p = ps/'sgm4154x_charger.c'
     t = (OLD/p).read_text().replace('#include "battery_id_via_adc.h"', '#include <linux/power/sprd_battery_info.h>')
+    # The 5.4 sc27xx Type-C driver emits EXTCON_USB for sink events.
+    t = t.replace('EXTCON_SINK','EXTCON_USB')
+    t = replace_once(t,'if (iindpm < SGM4154X_IINDPM_I_MIN) {',
+                     'if (iindpm <= SGM4154X_IINDPM_I_MIN) {')
+    t = replace_once(t,'else if (iindpm > SGM4154X_IINDPM_I_MIN && iindpm <= 3100)',
+                     'else if (iindpm <= 3100)')
+    t = replace_once(t,'else if (iindpm > 3100 && iindpm < SGM4154X_IINDPM_I_MAX) {','else {')
     t = t.replace('struct power_supply_charge_current', 'struct sprd_battery_charge_current')
     t = t.replace('struct power_supply_battery_info bat_info;', 'struct sprd_battery_info bat_info = {};')
     t = replace_once(t,between(t,'int bat_id = 0;', 'if (ret) {'),
