@@ -1,0 +1,28 @@
+name: SM-X205 DXJ5 - RC4 trial and direct K4 recovery
+on:
+  push:
+    branches: [lab/kernel5-dxj5]
+    paths: ['ci-gta8/k54trial/**','.github/workflows/gta8-k54-trial.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  pair:
+    if: github.repository == 'TKieen/lineage24-gta8'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: ci-gta8
+      - name: Verify pinned inputs, sign and check both boot-only packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -E -s -B ci-gta8/k54trial/trial.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: DXJ5-5.4-trial-K4-rollback
+          path: pair/
+          if-no-files-found: error
+          retention-days: 7
