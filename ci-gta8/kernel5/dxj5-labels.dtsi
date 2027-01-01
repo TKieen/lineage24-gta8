@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * SM-X205 DXJ5 board interface for static tests only.
+ * Mirror the four targets in the Tab A8 4.14 base at their real paths.
+ * Both supply tables are supplied by DTBO index 2. The 5.4 SiP CPUFreq
+ * driver does not implement the 4.14 hardware DVFS consumer.
+ */
+&{/firmware/android} {
+	vbmeta: vbmeta {
+		compatible = "android,vbmeta";
+	};
+};
+
+&topdvfs_controller {
+	dvfs_dcdc_cpu0_supply: dvfs-dcdc-cpu0-supply {
+		.compatible = "sharkl5pro-dcdc_cpu0";
+	};
+	dvfs_dcdc_cpu1_supply: dvfs-dcdc-cpu1-supply {
+		.compatible = "sharkl5pro-dcdc_cpu1";
+	};
+};
+
+/* Board electrical description only. SC2730 driver support is outstanding. */
+&pmic_power {
+	vddvib: LDO_VDDVIB {
+		regulator-name = "vddvib";
+		regulator-min-microvolt = <1200000>;
+		regulator-max-microvolt = <3300000>;
+		regulator-ramp-delay = <25000>;
+	};
+};

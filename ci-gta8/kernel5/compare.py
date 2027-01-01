@@ -67,6 +67,80 @@ def probe(src, stem, version, labels):
             'sha256': hashlib.sha256(base.read_bytes()).hexdigest()}
 
 
+def reserved_block(path):
+    text = path.read_text()
+    start = text.index('\treserved_memory: reserved-memory {')
+    end = text.index('\n\t};', start) + len('\n\t};')
+    block = text[start:end]
+    assert block.count('{') == block.count('}') and 'pstore_reserved:' in block
+    return block
+
+
+def board54(labels):
+    # Use the untouched 4.14 board RAM map from the pinned public source.
+    # Keep firmware, GPU/CPU performance and recovery outside this experiment.
+    src = Path('linux-5.4')
+    parts = Path(__file__).parent
+    mach = src/DTS/'ums512-mach.dtsi'
+    stem = src/DTS/'dxj5-probe.dts'
+    stem.write_text('#include "ums512.dts"\n' + (parts/'dxj5-labels.dtsi').read_text())
+    results = {'labels-only': probe(src, stem.stem, 'labels-only', labels)}
+    machine = mach.read_text()
+    try:
+        mach.write_text(machine.replace(reserved_block(mach),
+                        reserved_block(Path('linux-4.14')/DTS/mach.name)))
+        stem.write_text(stem.read_text() + '\n' + (parts/'dxj5-memory.dtsi').read_text())
+        results['dxj5-lab'] = probe(src, stem.stem, 'dxj5-lab', labels)
+    finally:
+        mach.write_text(machine)
+        stem.unlink()
+    for name, item in results.items():
+        if not item.get('applied'):
+            print((OUT/name/'compile.log').read_text()[-2200:], item)
+            raise RuntimeError(name)
+    return results
+
+
+def read(tree, path, key, fmt='x'):
+    return sp.check_output(['fdtget', '-t', fmt, OUT/tree/'merged.dtb', path, key], text=True).strip()
+
+
+def ranges(tree):
+    parent = '/reserved-memory'
+    children = sp.check_output(['fdtget', '-l', OUT/tree/'merged.dtb', parent], text=True).split()
+    data = {}
+    for name in children:
+        hi, lo, shi, slo = (int(n, 16) for n in read(tree, parent+'/'+name, 'reg').split())
+        start = (hi << 32) | lo
+        data[name] = (start, start + (shi << 32) + slo)
+    return data
+
+
+def collisions(data):
+    return [[a, b] for a in data for b in data if a < b and
+            max(data[a][0], data[b][0]) < min(data[a][1], data[b][1])]
+
+
+def check_board():
+    ref, lab = '4.14', 'dxj5-lab'
+    expected = ranges(ref)
+    aligned = ranges(lab)
+    assert expected == aligned and not collisions(aligned)
+    for path, prop, fmt in [('/firmware/android/vbmeta', 'parts', 's'),
+                            ('/audio-mem-mgr', 'sprd,ddr32-dma', 'x'),
+                            ('/reserved-memory/ramoops@fff80000', 'reg', 'x')]:
+        assert read(ref, path, prop, fmt) == read(lab, path, prop, fmt)
+    assert read(lab, '/sipc-virt/core@5', 'sprd,smem-info') == read(
+        ref, '/sprd-sipc/sipc@87800000', 'sprd,smem-info')
+    for n in (0, 1):
+        path = f'/soc/aon/topdvfsctrl@322a0000/dvfs-dcdc-cpu{n}-supply'
+        for key in ('voltage-up-delay', 'voltage-down-delay', 'voltage-grade', 'chnl-in-i2c'):
+            assert read(ref, path, key) == read(lab, path, key)
+    return dict(labels_only_overlap=collisions(ranges('labels-only')),
+                fixed_regions=len(aligned), aligned_overlap=collisions(aligned),
+                matches_reference=True, runtime_tested=False)
+
+
 def main():
     OUT.mkdir(exist_ok=True)
     labels = extract_board()
@@ -91,6 +165,10 @@ def main():
             (OUT/'result.json').write_text(json.dumps(report, indent=2) + '\n')
     assert report['4.14']['applied'] and not report['4.14']['missing']
     assert all('error' not in v for v in report.values()), 'compile failure, see logs'
+    experiment = board54(labels)
+    experiment['memory'] = check_board()
+    (OUT/'experiment.json').write_text(json.dumps(experiment, indent=2) + '\n')
+    print(experiment)
     print('Completed device-tree tests. This does not establish bootability.')
 
 

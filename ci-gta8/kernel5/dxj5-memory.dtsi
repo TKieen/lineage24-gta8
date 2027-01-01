@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* Paired with the Tab A8 reserved-memory block in compare.py.
+ * Confirm the two-region SIPC consumer before attempting to run a kernel.
+ */
+&sipc_lte {
+	sprd,smem-info = <0x87800000 0x87800000 0x800000>,
+			 <0x88300000 0x88300000 0x80000>;
+};
+
+&{/audio-mem-mgr} {
+	sprd,ddr32-dma = <0x87500000 0x200000>;
+};
