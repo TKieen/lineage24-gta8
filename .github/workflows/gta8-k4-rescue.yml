@@ -1,0 +1,49 @@
+name: SM-X205 DXJ5 - K4 boot only for Download Mode
+on:
+  push:
+    branches: [lab/kernel5-dxj5]
+    paths: ['.github/workflows/gta8-k4-rescue.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  archive:
+    if: github.repository == 'TKieen/lineage24-gta8'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: ci-gta8/b5
+      - name: Extract K4 from its successful build and round trip the AP archive
+        working-directory: ci-gta8/b5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import hashlib,io,os,tarfile,zipfile
+          from pathlib import Path
+          from check_volumes import download_artifact
+          from recovery_inputs import digest
+          download_artifact(18254171539,52781995368,34079705,
+             '19004f559c50e5dcb0681e98c3d82b5d9472ea9fda43679d1c29a57dc9b0ac8f',Path('base.zip'))
+          os.environ.pop('GH_TOKEN')
+          with zipfile.ZipFile('base.zip') as z, zipfile.ZipFile(io.BytesIO(z.read('K4-SM-X205-DXJ5.zip'))) as kit:
+              b=kit.read('boot.img')
+          assert len(b)==67108864 and hashlib.sha256(b).hexdigest()=='938340f79699dcc76f3ae1e1199b946c2a5691284371982017862ba37694e294'
+          p=Path('AP_K4_BOOT_ONLY_SM-X205_DXJ5.tar')
+          with tarfile.open(p,'w',format=tarfile.USTAR_FORMAT) as tar:
+              part=tarfile.TarInfo('boot.img')
+              part.size=len(b)
+              tar.addfile(part,io.BytesIO(b))
+          with tarfile.open(p,'r:') as tar:
+              assert tar.getnames()==['boot.img'] and tar.extractfile('boot.img').read()==b
+          print('SHA256',digest(p))
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: SM-X205-DXJ5-K4-boot-only
+          path: ci-gta8/b5/AP_K4_BOOT_ONLY_SM-X205_DXJ5.tar
+          retention-days: 7
+          if-no-files-found: error
