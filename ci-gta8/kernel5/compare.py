@@ -125,7 +125,13 @@ def check_board():
     ref, lab = '4.14', 'dxj5-lab'
     expected = ranges(ref)
     aligned = ranges(lab)
-    assert expected == aligned and not collisions(aligned)
+    # Also compare against the control. Its own writeback and rebootescrow
+    # ranges intersect. Never treat an exact match as a usable memory map.
+    assert len(expected) == 23 and expected == aligned
+    baseline = collisions(expected)
+    remaining = collisions(aligned)
+    assert remaining == baseline
+    assert len(collisions(ranges('labels-only'))) > len(remaining)
     for path, prop, fmt in [('/firmware/android/vbmeta', 'parts', 's'),
                             ('/audio-mem-mgr', 'sprd,ddr32-dma', 'x'),
                             ('/reserved-memory/ramoops@fff80000', 'reg', 'x')]:
@@ -136,9 +142,14 @@ def check_board():
         path = f'/soc/aon/topdvfsctrl@322a0000/dvfs-dcdc-cpu{n}-supply'
         for key in ('voltage-up-delay', 'voltage-down-delay', 'voltage-grade', 'chnl-in-i2c'):
             assert read(ref, path, key) == read(lab, path, key)
+    for a, b in remaining:
+        start = max(aligned[a][0], aligned[b][0])
+        stop = min(aligned[a][1], aligned[b][1])
+        print(f'::warning::UNRESOLVED {a} and {b} overlap by {stop-start} bytes at {start:#x}')
     return dict(labels_only_overlap=collisions(ranges('labels-only')),
-                fixed_regions=len(aligned), aligned_overlap=collisions(aligned),
-                matches_reference=True, runtime_tested=False)
+                reference_overlap=baseline, fixed_regions=len(aligned),
+                aligned_overlap=remaining, matches_reference=True,
+                memory_clear=not remaining, runtime_tested=False, flashable=False)
 
 
 def main():
