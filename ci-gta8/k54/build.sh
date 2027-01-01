@@ -27,7 +27,7 @@ if [[ "$1" == prepare ]]; then
     test "$(git -C linux rev-parse HEAD)" = "$sha"
     git init -q linux-4.14
     git -C linux-4.14 remote add origin https://github.com/ismail-demirbas/TabA8-Extended-Kernel.git
-    git -C linux-4.14 sparse-checkout set --cone arch/arm64/boot/dts/sprd drivers/cpufreq drivers/input/touchscreen/Tab_A8/hxchipset drivers/sprd_modules/mali_gondul drivers/regulator sound/soc/codecs/aw882xx
+    git -C linux-4.14 sparse-checkout set --cone arch/arm64/boot/dts/sprd drivers/cpufreq drivers/input/touchscreen/Tab_A8/hxchipset drivers/sprd_modules/mali_gondul drivers/regulator drivers/power/supply sound/soc/codecs/aw882xx
     git -C linux-4.14 fetch -q --depth=1 --no-recurse-submodules --filter=blob:none origin 5772903422b1624ee1d53c1c0704445d995a77c9
     git -C linux-4.14 checkout -q --detach FETCH_HEAD
     cd linux
@@ -44,6 +44,7 @@ jobs=$(nproc)
 ccache -z
 rc=0
 if [[ "$1" == drivers ]]; then
+    make "${args[@]}" -j"$jobs" -k drivers/power/supply/sgm4154x_charger.o drivers/power/supply/battery_id_via_adc.o drivers/power/supply/sc27xx_fuel_gauge_core.o drivers/power/supply/sprd_battery_info.o drivers/power/supply/charger-manager.o drivers/usb/musb/musb_sprd.o 2>&1 | tee ../log/power.log | awk '/error:|fatal:|No rule/ {print;fflush()}'
     make "${args[@]}" -j"$jobs" -k kernel_modules/ 2>&1 | tee ../log/multimedia.log | awk '/error:|fatal:|No rule/ || NR%100==0 {print;fflush()}' || rc=$?
     grep -q 'kernel_modules/common/camera/core/' ../log/multimedia.log || test -e ../obj/kernel_modules/common/camera/core/sprd_camera.o || rc=1
     make "${args[@]}" -j"$jobs" -k drivers/cpufreq/ drivers/gpu/dxj5_mali/ drivers/input/touchscreen/hxchipset/ drivers/gpu/drm/sprd/ drivers/thermal/ drivers/mmc/host/ kernel_modules/ drivers/staging/android/ion/ sound/soc/codecs/ drivers/power/supply/ drivers/regulator/ 2>&1 | tee ../log/drivers.log | awk '/error:|fatal:|No rule/ || NR%200==0 {print;fflush()}'

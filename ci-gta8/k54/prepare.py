@@ -26,6 +26,8 @@ add_modules()
 migrate_cpu()
 migrate_gpu()
 migrate_himax()
+from power import power
+power()
 peripherals()
 board()
 
@@ -48,6 +50,12 @@ CHARGER_MANAGER CHARGER_BQ25890 FUEL_GAUGE_SC27XX FAST_CHARGER_SC27XX RTC_DRV_SC
 setting('HYBRIDSWAP','n')
 setting('TOUCHSCREEN_OMNIVISION_TCM','n')
 setting('TOUCHSCREEN_OMNIVISION_TCM_I2C','n')
+for name in 'OPLUS_CHG TOUCHSCREEN_FTS TOUCHSCREEN_FOCALTECH_SPI TOUCHSCREEN_CHIPONE'.split():
+    setting(name,'n')
+setting('SPRD_POWER_DEBUG','y')
+pk = Path('drivers/power/supply/Kconfig')
+with pk.open('a') as f:
+    f.write('\nconfig TARGET_UMS512_1H10\n\tbool\n\tdefault y\n')
 mk=Path('drivers/block/zram/Makefile')
 mk.write_text(mk.read_text().replace('obj-$(CONFIG_ZRAM)      += hybridswap/', 'obj-$(CONFIG_HYBRIDSWAP) += hybridswap/'))
 cfg.write_text(text)

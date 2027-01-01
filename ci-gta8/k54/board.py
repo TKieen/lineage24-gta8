@@ -72,5 +72,6 @@ def board():
     text += '\n/ { sprd-fm { compatible = "sprd,marlin3-fm"; sprd,name = "sprd-fm"; }; };\n'
     text += '&i2s0 { compatible = "unisoc,i2s", "sprd,i2s"; status = "okay"; };\n'
     text += '&sound_sprd_ap_alliis { status = "okay"; };\n'
+    text += '/ { charger-manager { samsung,dxj5-sgm4154x; }; };\n'
     board.write_text(text + '\n#include "ums512-t618dvfs.dtsi"\n' +
                      labels + (parts/'dxj5-memory.dtsi').read_text())
