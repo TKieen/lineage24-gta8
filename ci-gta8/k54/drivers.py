@@ -7,6 +7,15 @@ from board import OLD, HERE, between, replace_once
 
 
 def peripherals():
+    # Bring the stale prototype and two misspelled field names in line with
+    # the vendor definition. Do not alter current, temperature or voltage limits.
+    chg = Path('drivers/power/supply/bq25890_charger.c')
+    text = replace_once(chg.read_text(),
+        'bq25890_charger_set_limit_current(struct bq25890_charger_info *info, u32 limit_cur);',
+        'bq25890_charger_set_limit_current(struct bq25890_charger_info *info, u32 limit_cur, bool enable);')
+    text, count = re.subn(r'info->actual_limit_cur\b', 'info->actual_limit_current',text)
+    assert count == 2
+    chg.write_text(text)
     reg = Path('drivers/regulator/sc2730-regulator.c')
     text, donor = reg.read_text(), (OLD/reg).read_text()
     defs = [l for l in donor.splitlines() if l.startswith('#define SC2730_LDO_VDDVIB_')]
@@ -89,6 +98,9 @@ def migrate_gpu():
     t = replace_once(t, 'gpu_dvfs_ctx.dvfs_index_cfg.args[1], gpu_dvfs_ctx.cur_index);',
                      'gpu_dvfs_ctx.dvfs_index_cfg.args[1], min(gpu_dvfs_ctx.cur_index, 4));')
     t = t[:t.index('void kbase_platform_limit_max_freq(struct device *dev)')]
+    t = t.replace('!strcmp(auto_efuse,', 'auto_efuse && !strcmp(auto_efuse,')
+    t = t.replace('auto_efuse = (char*)of_get_property(hwf, "efuse", NULL);',
+        'of_property_read_string(hwf, "efuse", &auto_efuse);\n\t\tof_node_put(hwf);')
     t += '''
 void kbase_platform_limit_max_freq(struct device *dev)
 {

@@ -44,8 +44,10 @@ jobs=$(nproc)
 ccache -z
 rc=0
 if [[ "$1" == drivers ]]; then
+    make "${args[@]}" -j"$jobs" -k kernel_modules/ 2>&1 | tee ../log/multimedia.log | awk '/error:|fatal:|No rule/ || NR%100==0 {print;fflush()}' || rc=$?
+    grep -q 'kernel_modules/common/camera/core/' ../log/multimedia.log || test -e ../obj/kernel_modules/common/camera/core/sprd_camera.o || rc=1
     make "${args[@]}" -j"$jobs" -k drivers/cpufreq/ drivers/gpu/dxj5_mali/ drivers/input/touchscreen/hxchipset/ drivers/gpu/drm/sprd/ drivers/thermal/ drivers/mmc/host/ kernel_modules/ drivers/staging/android/ion/ sound/soc/codecs/ drivers/power/supply/ drivers/regulator/ 2>&1 | tee ../log/drivers.log | awk '/error:|fatal:|No rule/ || NR%200==0 {print;fflush()}'
-    exit
+    exit "$rc"
 fi
 make "${args[@]}" -j"$jobs" -k Image modules 2>&1 | tee ../log/build.log | awk '/error:|fatal:|No rule|undefined symbol/ || NR%400==0 {print;fflush()}' || rc=$?
 ccache -s
