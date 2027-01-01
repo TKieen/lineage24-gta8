@@ -60,12 +60,15 @@ def modules(entries):
     for name,path in ko.items():
         assert sp.check_output(['modinfo','-F','vermagic',path],text=True).split()[0]==release
         shutil.copyfile(path,scratch/name)
-    proc=sp.run(['depmod','-b','flat','-e','-F','System.map',release],capture_output=True,text=True,check=True)
-    print(proc.stderr[:2500])
-    require('unknown symbol' not in proc.stderr.lower() and 'needs unknown' not in proc.stderr.lower(),'Unresolved module symbols')
     paths=(directory/'modules.order').read_text().splitlines()
     order=[Path(x).name for x in paths]
-    assert set(order)==ko.keys()
+    assert set(order)==ko.keys() and len(order)==len(ko)
+    (scratch/'modules.order').write_text('\n'.join(order)+'\n')
+    for file in ('modules.builtin','modules.builtin.modinfo'):
+        shutil.copyfile(directory/file,scratch/file)
+    proc=sp.run(['depmod','-b','flat','-e','-F','System.map',release],capture_output=True,text=True,check=True)
+    print(proc.stderr[:2500])
+    require(not proc.stderr.strip(),'depmod diagnostics, check the symbol table and module metadata')
     # Never request donor factory/debug or alternative chipset modules at boot.
     exclude=('/autotest/','sprd_lookat','djtag','busmonitor','sc2332','fan54015','sprd_iq',
              '/debug/','testmode','usbnet','asix','ax88179','mipi_log','slog_bridge',
@@ -82,7 +85,8 @@ def modules(entries):
     for name in sorted(ko.keys()|{'modules.dep','modules.alias','modules.softdep'}):
         entries['lib/modules/'+name]=(0o100644,(scratch/name).read_bytes())
     entries['lib/modules/modules.load']=(0o100644,('\n'.join(load)+'\n').encode())
-    return dict(release=release,module_count=len(ko),load=load,excluded=sorted(ko.keys()-set(load)))
+    return dict(release=release,module_count=len(ko),load=load,excluded=sorted(ko.keys()-set(load)),
+                depmod_clean=True,dependency_closure_verified=True)
 
 
 def main():
