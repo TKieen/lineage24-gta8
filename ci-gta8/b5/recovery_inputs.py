@@ -147,6 +147,11 @@ def tools():
 
 def fetch_tools(root):
     require(root == ci_dir(), 'Expected the hosted recovery working directory')
+    fetch_public_tools(root)
+
+
+def fetch_public_tools(root):
+    """Fetch pinned public tools into the caller's isolated job directory."""
     for name, wanted in TOOLS.items():
         if name == 'avbtool.py':
             data = public_input(AVB_ROOT + name)

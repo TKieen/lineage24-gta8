@@ -1,0 +1,32 @@
+name: DXJ5 - assemble offline 5.4.254 lab boot
+on:
+  push:
+    branches: [lab/kernel5-dxj5]
+    paths: ['ci-gta8/k54pack/**', '.github/workflows/gta8-k54-pack.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  assemble:
+    if: github.repository == 'TKieen/lineage24-gta8'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: ci-gta8
+      - name: Verify the 5.4 build and assemble boot with its own modules
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq device-tree-compiler kmod
+          python3 -E -s -B ci-gta8/k54pack/assemble.py
+      - name: Archive lab image without an installer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          path: lab-boot/
+          name: linux-5.4.254-SM-X205-DXJ5-lab
+          retention-days: 7
+          if-no-files-found: error
