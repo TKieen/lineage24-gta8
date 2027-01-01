@@ -6,6 +6,11 @@ export CCACHE_DIR=$base/.ccache CCACHE_MAXSIZE=520M CCACHE_COMPILERCHECK=content
 export PATH="/usr/lib/llvm-14/bin:$PATH"
 export ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu-
 export BSP_BUILD_FAMILY=sharkl5Pro BSP_BUILD_ANDROID_OS=y
+export BSP_KERNEL_VERSION=kernel5.4 BSP_KERNEL_DEFCONFIG=sprd_sharkl5Pro_defconfig
+export BSP_BOARD_UNISOC_WCN_SOCKET=sdio BSP_BOARD_CAMERA_MODULE_ISP_VERSION=isp2.6
+export BSP_BOARD_CAMERA_MODULE_CSI_VERSION=receiver_r3p1 BSP_BOARD_CAMERA_MODULE_DVFS=sharkl5pro
+export BSP_BOARD_CAMERA_MODULE_ISP_ADAPT_VERSION=sharkl5pro BSP_BOARD_CAMERA_MODULE_CPP_VERSION=lite_r6p0
+export BSP_BOARD_CAMERA_MODULE_VDSP_DEVICE=Ceva BSP_BOARD_CAMERA_PRODECT_NAME=ums512
 export KBUILD_BUILD_USER=gta8 KBUILD_BUILD_HOST=dxj5 KBUILD_BUILD_VERSION=1
 export KBUILD_BUILD_TIMESTAMP="2027-01-01 00:00:00 UTC"
 args=(O="$base/obj" LLVM=1 LLVM_IAS=1 CC="ccache clang" HOSTCC=clang
@@ -39,7 +44,7 @@ jobs=$(nproc)
 ccache -z
 rc=0
 if [[ "$1" == drivers ]]; then
-    make "${args[@]}" -j"$jobs" -k drivers/cpufreq/ drivers/gpu/dxj5_mali/ drivers/input/touchscreen/hxchipset/ drivers/gpu/drm/sprd/ drivers/thermal/ drivers/mmc/host/ 2>&1 | tee ../log/drivers.log | awk '/error:|fatal:|No rule/ || NR%200==0 {print;fflush()}'
+    make "${args[@]}" -j"$jobs" -k drivers/cpufreq/ drivers/gpu/dxj5_mali/ drivers/input/touchscreen/hxchipset/ drivers/gpu/drm/sprd/ drivers/thermal/ drivers/mmc/host/ kernel_modules/ drivers/staging/android/ion/ 2>&1 | tee ../log/drivers.log | awk '/error:|fatal:|No rule/ || NR%200==0 {print;fflush()}'
     exit
 fi
 make "${args[@]}" -j"$jobs" -k Image modules 2>&1 | tee ../log/build.log | awk '/error:|fatal:|No rule|undefined symbol/ || NR%400==0 {print;fflush()}' || rc=$?

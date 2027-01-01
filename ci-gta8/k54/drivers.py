@@ -109,7 +109,13 @@ void kbase_platform_limit_max_freq(struct device *dev)
     mem = path.read_text()
     old = (OLD/'drivers/sprd_modules/mali_gondul/mali_kbase_mem.c').read_text()
     start = 'struct kbase_mem_phy_alloc *kbase_map_external_resource('
-    path.write_text(mem[:mem.index('int kbase_map_external_resource(')] + old[old.index(start):])
+    mem = mem[:mem.index('int kbase_map_external_resource(')] + old[old.index(start):]
+    mem = replace_once(mem, 'kbase_jd_user_buf_unmap(kctx, alloc, writeable);',
+                       'kbase_jd_user_buf_unmap(kctx, alloc, reg, writeable);')
+    # An external allocation can outlive its region when the job retires.
+    shrink = 'kbase_mem_shrink_cpu_mapping(kctx, reg, 0, alloc->nents);'
+    mem = replace_once(mem, shrink, 'if (!kbase_is_region_invalid_or_free(reg) && reg->gpu_alloc == alloc)\n\t\t'+shrink)
+    path.write_text(mem)
     r9 = Path('drivers/gpu/drm/sprd/gsp/gsp_r9p0')
     vendor = Path('kernel_modules/kernel5.4/display/gsp/gsp_r9p0')
     # Match the in-tree UAPI without adding a non-existent userspace field.
